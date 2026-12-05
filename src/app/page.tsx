@@ -1,4 +1,6 @@
 
+import Link from "next/link";
+
 const games = [
   {
     name: "Impostor",
@@ -202,12 +204,12 @@ export default function Home() {
                 Host your own game night. Invite friends with a simple link or
                 room code.
               </p>
-              <button
-                disabled
-                className="mt-6 w-full cursor-not-allowed rounded-xl bg-[#9675A8] px-5 py-3 font-semibold text-[#171719] opacity-60"
+              <Link
+                href="/create"
+                className="mt-6 block w-full rounded-xl bg-[#9675A8] px-5 py-3 text-center font-semibold text-[#171719] transition hover:bg-[#AA8CBA]"
               >
-                Create room — coming soon
-              </button>
+                Create room →
+              </Link>
             </div>
 
             <div className="rounded-2xl border border-white/10 bg-[#252328] p-7">
@@ -218,18 +220,12 @@ export default function Home() {
               <p className="mt-2 min-h-12 text-sm leading-6 text-[#B9B2BB]">
                 Have an invite code? Enter it here and jump into the game.
               </p>
-              <input
-                type="text"
-                disabled
-                placeholder="Enter room code"
-                className="mt-6 w-full rounded-xl border border-white/10 bg-[#171719] px-4 py-3 text-center tracking-widest text-[#F4EFE8] outline-none placeholder:tracking-normal placeholder:text-[#77717B]"
-              />
-              <button
-                disabled
-                className="mt-3 w-full cursor-not-allowed rounded-xl border border-[#C7A98B]/40 px-5 py-3 font-semibold text-[#C7A98B] opacity-60"
+              <Link
+                href="/join"
+                className="mt-6 block w-full rounded-xl border border-[#C7A98B]/40 px-5 py-3 text-center font-semibold text-[#C7A98B] transition hover:bg-[#C7A98B]/10"
               >
-                Join room — coming soon
-              </button>
+                Join room →
+              </Link>
             </div>
           </div>
         </div>

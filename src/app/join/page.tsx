@@ -1,0 +1,161 @@
+
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { getRoom, getPlayerIdForSession } from "../lib/rooms";
+
+export default function JoinRoomPage() {
+  const router = useRouter();
+
+  const [nickname, setNickname] = useState("");
+  const [roomCode, setRoomCode] = useState("");
+  const [error, setError] = useState("");
+
+  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+
+    const trimmedNickname = nickname.trim();
+    const normalizedCode = roomCode.trim().toUpperCase();
+
+    if (!trimmedNickname || !normalizedCode) {
+      setError("Please enter your nickname and room code.");
+      return;
+    }
+
+    if (normalizedCode.length !== 6) {
+      setError("Room codes must be 6 characters long.");
+      return;
+    }
+
+    const room = getRoom(normalizedCode);
+
+    if (!room) {
+      setError("Room not found. Check the code and try again.");
+      return;
+    }
+
+    const playerId = getPlayerIdForSession();
+
+    if (room.players.some((player) => player.id === playerId)) {
+      router.push(`/room/${room.code}`);
+      return;
+    }
+
+    if (room.players.length >= room.playerLimit) {
+      setError("This room is full.");
+      return;
+    }
+
+    setError(
+      "This room is saved in another browser session. Cross-device joining is coming next."
+    );
+  }
+
+  return (
+    <main className="min-h-screen bg-background px-6 py-8 text-foreground">
+      <div className="mx-auto max-w-2xl">
+        <Link
+          href="/"
+          className="inline-flex items-center gap-2 text-sm text-muted transition hover:text-foreground"
+        >
+          <span aria-hidden="true">←</span>
+          Back to home
+        </Link>
+
+        <div className="mt-16">
+          <p className="text-sm font-semibold uppercase tracking-[0.2em] text-accent-secondary">
+            Your friends are waiting
+          </p>
+
+          <h1 className="mt-4 text-4xl font-bold tracking-tight sm:text-5xl">
+            Join a room
+          </h1>
+
+          <p className="mt-4 max-w-lg text-base leading-7 text-muted">
+            Enter your nickname and the room code your friend shared with you.
+          </p>
+        </div>
+
+        <form
+          onSubmit={handleSubmit}
+          className="mt-10 space-y-8 rounded-3xl border border-white/10 bg-surface p-6 sm:p-8"
+        >
+          <div>
+            <label
+              htmlFor="nickname"
+              className="mb-3 block text-sm font-medium"
+            >
+              Your nickname
+            </label>
+
+            <input
+              id="nickname"
+              type="text"
+              value={nickname}
+              onChange={(event) => setNickname(event.target.value)}
+              placeholder="Enter your nickname"
+              maxLength={20}
+              required
+              className="w-full rounded-xl border border-white/10 bg-surface-secondary px-4 py-3 text-foreground outline-none transition placeholder:text-muted/60 focus:border-accent"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="roomCode"
+              className="mb-3 block text-sm font-medium"
+            >
+              Room code
+            </label>
+
+            <input
+              id="roomCode"
+              type="text"
+              value={roomCode}
+              onChange={(event) =>
+                setRoomCode(
+                  event.target.value
+                    .toUpperCase()
+                    .replace(/[^A-Z0-9]/g, "")
+                    .slice(0, 6)
+                )
+              }
+              placeholder="e.g. A7K9PX"
+              maxLength={6}
+              required
+              className="w-full rounded-xl border border-white/10 bg-surface-secondary px-4 py-3 font-mono text-lg tracking-[0.2em] text-foreground uppercase outline-none transition placeholder:text-muted/60 focus:border-accent"
+            />
+
+            <p className="mt-2 text-xs text-muted">
+              Ask the room host for their six-character code.
+            </p>
+          </div>
+
+          {error && (
+            <div
+              role="alert"
+              className="rounded-xl border border-red-400/20 bg-red-400/10 px-4 py-3 text-sm leading-6 text-red-300"
+            >
+              {error}
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={!nickname.trim() || roomCode.length !== 6}
+            className="w-full rounded-xl bg-accent-secondary px-6 py-4 font-semibold text-background transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            Join room
+          </button>
+        </form>
+
+        <p className="mt-6 text-center text-sm text-muted">
+          Your games. Your people. One place.
+        </p>
+      </div>
+    </main>
+  );
+}
