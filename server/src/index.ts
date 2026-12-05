@@ -1,0 +1,279 @@
+
+import express from "express";
+import cors from "cors";
+import { createServer } from "node:http";
+import { randomUUID } from "node:crypto";
+import { Server, Socket } from "socket.io";
+
+const app = express();
+const httpServer = createServer(app);
+
+const PORT = Number(process.env.PORT) || 4000;
+
+const allowedOrigin = process.env.CLIENT_ORIGIN || "*";
+
+app.use(cors({ origin: allowedOrigin }));
+app.use(express.json());
+
+const io = new Server(httpServer, {
+  cors: {
+    origin: allowedOrigin,
+    methods: ["GET", "POST"],
+  },
+});
+
+type Player = {
+  id: string;
+  nickname: string;
+  isHost: boolean;
+  isReady: boolean;
+};
+
+type Room = {
+  code: string;
+  hostId: string;
+  players: Player[];
+  playerLimit: number;
+  isPrivate: boolean;
+  createdAt: number;
+};
+
+type CreateRoomPayload = {
+  nickname: string;
+  playerLimit: number;
+};
+
+type JoinRoomPayload = {
+  code: string;
+  nickname: string;
+};
+
+type ReadyPayload = {
+  isReady: boolean;
+};
+
+type RoomResponse =
+  | { success: true; room: Room; playerId: string }
+  | { success: false; error: string };
+
+type GetRoomResponse =
+  | { success: true; room: Room }
+  | { success: false; error: string };
+
+const rooms = new Map<string, Room>();
+
+function generateRoomCode(): string {
+  const characters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+  return Array.from(
+    { length: 6 },
+    () => characters[Math.floor(Math.random() * characters.length)]
+  ).join("");
+}
+
+function createUniqueRoomCode(): string {
+  let code = generateRoomCode();
+
+  while (rooms.has(code)) {
+    code = generateRoomCode();
+  }
+
+  return code;
+}
+
+function broadcastRoom(room: Room): void {
+  io.to(room.code).emit("room-updated", room);
+}
+
+app.get("/", (_req, res) => {
+  res.json({
+    message: "Gamebase multiplayer server is running.",
+  });
+});
+
+io.on("connection", (socket: Socket) => {
+  console.log(`Player connected: ${socket.id}`);
+
+  socket.on(
+    "create-room",
+    (payload: CreateRoomPayload, callback: (response: RoomResponse) => void) => {
+      const nickname = payload.nickname?.trim();
+      const playerLimit = Number(payload.playerLimit);
+
+      if (!nickname || nickname.length > 20) {
+        callback({ success: false, error: "Please enter a valid nickname." });
+        return;
+      }
+
+      if (!Number.isInteger(playerLimit) || playerLimit < 3 || playerLimit > 8) {
+        callback({
+          success: false,
+          error: "Player limit must be between 3 and 8.",
+        });
+        return;
+      }
+
+      const playerId = randomUUID();
+      const code = createUniqueRoomCode();
+
+      const host: Player = {
+        id: playerId,
+        nickname,
+        isHost: true,
+        isReady: true,
+      };
+
+      const room: Room = {
+        code,
+        hostId: playerId,
+        players: [host],
+        playerLimit,
+        isPrivate: true,
+        createdAt: Date.now(),
+      };
+
+      rooms.set(code, room);
+
+      socket.join(code);
+      socket.data.roomCode = code;
+      socket.data.playerId = playerId;
+
+      console.log(`Room created: ${code}`);
+
+      callback({ success: true, room, playerId });
+      broadcastRoom(room);
+    }
+  );
+
+  socket.on(
+    "join-room",
+    (payload: JoinRoomPayload, callback: (response: RoomResponse) => void) => {
+      const code = payload.code?.trim().toUpperCase();
+      const nickname = payload.nickname?.trim();
+
+      if (!code || code.length !== 6) {
+        callback({ success: false, error: "Please enter a valid room code." });
+        return;
+      }
+
+      if (!nickname || nickname.length > 20) {
+        callback({ success: false, error: "Please enter a valid nickname." });
+        return;
+      }
+
+      const room = rooms.get(code);
+
+      if (!room) {
+        callback({ success: false, error: "Room not found." });
+        return;
+      }
+
+      if (room.players.length >= room.playerLimit) {
+        callback({ success: false, error: "This room is full." });
+        return;
+      }
+
+      const playerId = randomUUID();
+
+      const player: Player = {
+        id: playerId,
+        nickname,
+        isHost: false,
+        isReady: false,
+      };
+
+      room.players.push(player);
+
+      socket.join(code);
+      socket.data.roomCode = code;
+      socket.data.playerId = playerId;
+
+      console.log(`${nickname} joined room ${code}`);
+
+      callback({ success: true, room, playerId });
+      broadcastRoom(room);
+    }
+  );
+
+  socket.on(
+    "get-room",
+    (
+      payload: { code: string },
+      callback: (response: GetRoomResponse) => void
+    ) => {
+      const code = payload.code?.trim().toUpperCase();
+      const roomCode = socket.data.roomCode as string | undefined;
+
+      if (!code || code !== roomCode) {
+        callback({
+          success: false,
+          error: "You are not connected to this room.",
+        });
+        return;
+      }
+
+      const room = rooms.get(code);
+
+      if (!room) {
+        callback({
+          success: false,
+          error: "Room not found.",
+        });
+        return;
+      }
+
+      callback({ success: true, room });
+    }
+  );
+
+  socket.on("set-ready", (payload: ReadyPayload) => {
+    const roomCode = socket.data.roomCode as string | undefined;
+    const playerId = socket.data.playerId as string | undefined;
+
+    if (!roomCode || !playerId) return;
+
+    const room = rooms.get(roomCode);
+    if (!room) return;
+
+    const player = room.players.find((item) => item.id === playerId);
+    if (!player) return;
+
+    player.isReady = Boolean(payload.isReady);
+
+    broadcastRoom(room);
+  });
+
+  socket.on("disconnect", () => {
+    const roomCode = socket.data.roomCode as string | undefined;
+    const playerId = socket.data.playerId as string | undefined;
+
+    console.log(`Player disconnected: ${socket.id}`);
+
+    if (!roomCode || !playerId) return;
+
+    const room = rooms.get(roomCode);
+    if (!room) return;
+
+    room.players = room.players.filter((player) => player.id !== playerId);
+
+    if (room.players.length === 0) {
+      rooms.delete(roomCode);
+      console.log(`Room closed: ${roomCode}`);
+      return;
+    }
+
+    if (room.hostId === playerId) {
+      room.hostId = room.players[0].id;
+
+      room.players.forEach((player) => {
+        player.isHost = player.id === room.hostId;
+      });
+    }
+
+    broadcastRoom(room);
+  });
+});
+
+httpServer.listen(PORT, "0.0.0.0", () => {
+  console.log(`Gamebase server running on port ${PORT}`);
+});

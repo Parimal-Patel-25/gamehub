@@ -4,30 +4,70 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { createRoom } from "../lib/rooms";
+import { socket } from "../lib/socket";
+
+type CreateRoomResponse =
+  | {
+      success: true;
+      room: {
+        code: string;
+      };
+      playerId: string;
+    }
+  | {
+      success: false;
+      error: string;
+    };
 
 export default function CreateRoomPage() {
   const router = useRouter();
 
   const [nickname, setNickname] = useState("");
   const [playerLimit, setPlayerLimit] = useState("8");
+  const [isCreating, setIsCreating] = useState(false);
+  const [error, setError] = useState("");
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     const trimmedNickname = nickname.trim();
 
-    if (!trimmedNickname) {
+    if (!trimmedNickname || isCreating) {
       return;
     }
 
-    try {
-      const room = createRoom(trimmedNickname, Number(playerLimit));
-      router.push(`/room/${room.code}`);
-    } catch (error) {
-      console.error("Unable to create room:", error);
-      alert("Something went wrong while creating your room. Please try again.");
-    }
+    setIsCreating(true);
+    setError("");
+
+    socket.connect();
+
+    socket.timeout(5000).emit(
+      "create-room",
+      {
+        nickname: trimmedNickname,
+        playerLimit: Number(playerLimit),
+      },
+      (timeoutError: Error | null, response: CreateRoomResponse) => {
+        setIsCreating(false);
+
+        if (timeoutError) {
+          setError(
+            "Unable to reach the Gamebase server. Please try again."
+          );
+          return;
+        }
+
+        if (!response.success) {
+          setError(response.error);
+          return;
+        }
+
+        sessionStorage.setItem("gamebase-player-id", response.playerId);
+        sessionStorage.setItem("gamebase-room-code", response.room.code);
+
+        router.push(`/room/${response.room.code}`);
+      }
+    );
   }
 
   return (
@@ -75,6 +115,7 @@ export default function CreateRoomPage() {
               placeholder="Enter your nickname"
               maxLength={20}
               required
+              disabled={isCreating}
               className="w-full rounded-xl border border-white/10 bg-surface-secondary px-4 py-3 text-foreground outline-none transition placeholder:text-muted/60 focus:border-accent"
             />
 
@@ -95,6 +136,7 @@ export default function CreateRoomPage() {
               id="playerLimit"
               value={playerLimit}
               onChange={(event) => setPlayerLimit(event.target.value)}
+              disabled={isCreating}
               className="w-full rounded-xl border border-white/10 bg-surface-secondary px-4 py-3 text-foreground outline-none transition focus:border-accent"
             >
               {[3, 4, 5, 6, 7, 8].map((count) => (
@@ -125,12 +167,21 @@ export default function CreateRoomPage() {
             </div>
           </div>
 
+          {error && (
+            <p
+              role="alert"
+              className="rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-300"
+            >
+              {error}
+            </p>
+          )}
+
           <button
             type="submit"
-            disabled={!nickname.trim()}
+            disabled={!nickname.trim() || isCreating}
             className="w-full rounded-xl bg-accent-secondary px-6 py-4 font-semibold text-background transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
           >
-            Create private room
+            {isCreating ? "Creating room..." : "Create private room"}
           </button>
         </form>
 

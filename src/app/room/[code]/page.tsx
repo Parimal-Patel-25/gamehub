@@ -4,7 +4,33 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
-import { getPlayerIdForSession, getRoom, type Room } from "../../lib/rooms";
+import { socket } from "../../lib/socket";
+
+type Player = {
+  id: string;
+  nickname: string;
+  isHost: boolean;
+  isReady: boolean;
+};
+
+type Room = {
+  code: string;
+  hostId: string;
+  players: Player[];
+  playerLimit: number;
+  isPrivate: boolean;
+  createdAt: number;
+};
+
+type GetRoomResponse =
+  | {
+      success: true;
+      room: Room;
+    }
+  | {
+      success: false;
+      error: string;
+    };
 
 export default function RoomLobbyPage() {
   const params = useParams<{ code: string }>();
@@ -13,12 +39,59 @@ export default function RoomLobbyPage() {
   const [room, setRoom] = useState<Room | null>(null);
   const [playerId, setPlayerId] = useState("");
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    setPlayerId(getPlayerIdForSession());
-    setRoom(getRoom(code));
-    setLoading(false);
+    const savedPlayerId = sessionStorage.getItem("gamebase-player-id");
+    const savedRoomCode = sessionStorage.getItem("gamebase-room-code");
+
+    if (!savedPlayerId || savedRoomCode !== code) {
+      setError("Your room session could not be found. Please create or join a room again.");
+      setLoading(false);
+      return;
+    }
+
+    setPlayerId(savedPlayerId);
+
+    if (!socket.connected) {
+      setError("Your connection to the room was lost. Please create or join a room again.");
+      setLoading(false);
+      return;
+    }
+
+    function handleRoomUpdated(updatedRoom: Room) {
+      if (updatedRoom.code === code) {
+        setRoom(updatedRoom);
+      }
+    }
+
+    socket.on("room-updated", handleRoomUpdated);
+
+    socket.timeout(5000).emit(
+      "get-room",
+      { code },
+      (timeoutError: Error | null, response: GetRoomResponse) => {
+        if (timeoutError) {
+          setError("Unable to retrieve the room. Please try again.");
+          setLoading(false);
+          return;
+        }
+
+        if (!response.success) {
+          setError(response.error);
+          setLoading(false);
+          return;
+        }
+
+        setRoom(response.room);
+        setLoading(false);
+      }
+    );
+
+    return () => {
+      socket.off("room-updated", handleRoomUpdated);
+    };
   }, [code]);
 
   async function copyInviteLink() {
@@ -41,15 +114,14 @@ export default function RoomLobbyPage() {
     );
   }
 
-  if (!room) {
+  if (!room || error) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-background px-6 text-foreground">
         <div className="w-full max-w-md text-center">
           <p className="text-5xl">🎮</p>
-          <h1 className="mt-6 text-3xl font-bold">Room not found</h1>
+          <h1 className="mt-6 text-3xl font-bold">Unable to load room</h1>
           <p className="mt-3 leading-7 text-muted">
-            This room doesn't exist in this browser or may no longer be
-            available.
+            {error || "This room may no longer be available."}
           </p>
           <Link
             href="/"
