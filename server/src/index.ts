@@ -31,6 +31,34 @@ type Player = {
   isConnected: boolean;
 };
 
+type GameInfo = {
+  id: string;
+  name: string;
+  minPlayers: number;
+  maxPlayers: number;
+};
+
+const games: Record<string, GameInfo> = {
+  impostor: {
+    id: "impostor",
+    name: "Impostor",
+    minPlayers: 3,
+    maxPlayers: 8,
+  },
+  "trivia-blitz": {
+    id: "trivia-blitz",
+    name: "Trivia Blitz",
+    minPlayers: 2,
+    maxPlayers: 8,
+  },
+  "word-trap": {
+    id: "word-trap",
+    name: "Word Trap",
+    minPlayers: 3,
+    maxPlayers: 8,
+  },
+};
+
 type Room = {
   code: string;
   hostId: string;
@@ -39,6 +67,7 @@ type Room = {
   isPrivate: boolean;
   createdAt: number;
   hasStarted: boolean;
+  selectedGameId: string | null;
 };
 
 type CreateRoomPayload = {
@@ -60,6 +89,10 @@ type ReadyPayload = {
   isReady: boolean;
 };
 
+type SelectGamePayload = {
+  gameId: string;
+};
+
 type RoomResponse =
   | { success: true; room: Room; playerId: string }
   | { success: false; error: string };
@@ -69,6 +102,10 @@ type GetRoomResponse =
   | { success: false; error: string };
 
 type StartGameResponse =
+  | { success: true; room: Room }
+  | { success: false; error: string };
+
+type SelectGameResponse =
   | { success: true; room: Room }
   | { success: false; error: string };
 
@@ -128,9 +165,7 @@ function removePlayer(room: Room, playerId: string): void {
       player.isHost = player.id === room.hostId;
     });
 
-    console.log(
-      `New host for room ${room.code}: ${nextHost.nickname}`
-    );
+    console.log(`New host for room ${room.code}: ${nextHost.nickname}`);
   }
 
   broadcastRoom(room);
@@ -183,6 +218,7 @@ io.on("connection", (socket: Socket) => {
         isPrivate: true,
         createdAt: Date.now(),
         hasStarted: false,
+        selectedGameId: null,
       };
 
       rooms.set(code, room);
@@ -363,6 +399,80 @@ io.on("connection", (socket: Socket) => {
   });
 
   socket.on(
+    "select-game",
+    (
+      payload: SelectGamePayload,
+      callback?: (response: SelectGameResponse) => void
+    ) => {
+      const roomCode = socket.data.roomCode as string | undefined;
+      const playerId = socket.data.playerId as string | undefined;
+
+      if (!roomCode || !playerId) {
+        callback?.({
+          success: false,
+          error: "You are not connected to a room.",
+        });
+        return;
+      }
+
+      const room = rooms.get(roomCode);
+
+      if (!room) {
+        callback?.({
+          success: false,
+          error: "Room not found.",
+        });
+        return;
+      }
+
+      if (room.hostId !== playerId) {
+        callback?.({
+          success: false,
+          error: "Only the host can select a game.",
+        });
+        return;
+      }
+
+      if (room.hasStarted) {
+        callback?.({
+          success: false,
+          error: "The game has already started.",
+        });
+        return;
+      }
+
+      const gameId = payload.gameId?.trim();
+      const game = games[gameId];
+
+      if (!game) {
+        callback?.({
+          success: false,
+          error: "Please select a valid game.",
+        });
+        return;
+      }
+
+      if (
+        room.playerLimit < game.minPlayers ||
+        room.playerLimit > game.maxPlayers
+      ) {
+        callback?.({
+          success: false,
+          error: `${game.name} requires a room limit between ${game.minPlayers} and ${game.maxPlayers} players.`,
+        });
+        return;
+      }
+
+      room.selectedGameId = game.id;
+
+      console.log(`${game.name} selected for room ${room.code}`);
+
+      callback?.({ success: true, room });
+      broadcastRoom(room);
+    }
+  );
+
+  socket.on(
     "start-game",
     (callback: (response: StartGameResponse) => void) => {
       const roomCode = socket.data.roomCode as string | undefined;
@@ -402,10 +512,36 @@ io.on("connection", (socket: Socket) => {
         return;
       }
 
-      if (room.players.length < 3) {
+      if (!room.selectedGameId) {
         callback({
           success: false,
-          error: "At least 3 players are required to start.",
+          error: "The host must select a game first.",
+        });
+        return;
+      }
+
+      const game = games[room.selectedGameId];
+
+      if (!game) {
+        callback({
+          success: false,
+          error: "The selected game is not available.",
+        });
+        return;
+      }
+
+      if (room.players.length < game.minPlayers) {
+        callback({
+          success: false,
+          error: `${game.name} requires at least ${game.minPlayers} players.`,
+        });
+        return;
+      }
+
+      if (room.players.length > game.maxPlayers) {
+        callback({
+          success: false,
+          error: `${game.name} supports a maximum of ${game.maxPlayers} players.`,
         });
         return;
       }
@@ -424,7 +560,7 @@ io.on("connection", (socket: Socket) => {
 
       room.hasStarted = true;
 
-      console.log(`Game started in room ${room.code}`);
+      console.log(`${game.name} started in room ${room.code}`);
 
       callback({ success: true, room });
       broadcastRoom(room);
@@ -464,9 +600,7 @@ io.on("connection", (socket: Socket) => {
 
       removePlayer(room, playerId);
 
-      console.log(
-        `${player?.nickname || "Player"} left room ${roomCode}`
-      );
+      console.log(`${player?.nickname || "Player"} left room ${roomCode}`);
 
       callback?.({ success: true });
     }

@@ -1,36 +1,12 @@
 
 import Link from "next/link";
+import { games } from "./lib/games";
 
-const games = [
-  {
-    name: "Impostor",
-    description: "Find the player who doesn't know the secret word.",
-    players: "3–8 players",
-    icon: "🕵️",
-    category: "SOCIAL DEDUCTION",
-  },
-  {
-    name: "Draw & Pass",
-    description: "Draw, guess, and watch the chaos unfold.",
-    players: "3–8 players",
-    icon: "🎨",
-    category: "CREATIVE",
-  },
-  {
-    name: "Majority Rules",
-    description: "Guess what everyone else is thinking.",
-    players: "3–8 players",
-    icon: "🗳️",
-    category: "PARTY",
-  },
-  {
-    name: "Trivia Blitz",
-    description: "Put your knowledge to the test.",
-    players: "3–8 players",
-    icon: "🧠",
-    category: "TRIVIA",
-  },
-];
+const gameIcons: Record<string, string> = {
+  impostor: "🕵️",
+  "trivia-blitz": "🧠",
+  "word-trap": "🗣️",
+};
 
 export default function Home() {
   return (
@@ -247,22 +223,22 @@ export default function Home() {
             </p>
           </div>
           <span className="text-sm text-[#A99EAA]">
-            8 games planned for launch
+            {games.length} games selected for launch
           </span>
         </div>
 
-        <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {games.map((game) => (
             <article
-              key={game.name}
+              key={game.id}
               className="group rounded-2xl border border-white/10 bg-[#222024] p-5 transition hover:-translate-y-1 hover:border-[#9675A8]/50 hover:bg-[#29252D]"
             >
               <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#9675A8]/15 text-3xl transition group-hover:bg-[#9675A8]/25">
-                {game.icon}
+                {gameIcons[game.id] ?? "🎮"}
               </div>
 
               <p className="mt-6 text-[10px] font-bold tracking-widest text-[#C7A98B]">
-                {game.category}
+                {game.category.toUpperCase()}
               </p>
               <h3 className="mt-2 text-lg font-bold">{game.name}</h3>
               <p className="mt-2 min-h-12 text-sm leading-6 text-[#B9B2BB]">
@@ -270,8 +246,21 @@ export default function Home() {
               </p>
 
               <div className="mt-5 border-t border-white/10 pt-4 text-xs text-[#A99EAA]">
-                👥 {game.players}
+                👥 {game.minPlayers}–{game.maxPlayers} players
               </div>
+
+              {game.modes.length > 0 && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {game.modes.map((mode) => (
+                    <span
+                      key={mode.id}
+                      className="rounded-full bg-[#9675A8]/15 px-3 py-1 text-xs text-[#D8C4E3]"
+                    >
+                      {mode.name}
+                    </span>
+                  ))}
+                </div>
+              )}
             </article>
           ))}
         </div>

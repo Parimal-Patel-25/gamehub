@@ -1,0 +1,66 @@
+
+export type GameMode = {
+  id: string;
+  name: string;
+  description: string;
+};
+
+export type Game = {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  minPlayers: number;
+  maxPlayers: number;
+  modes: GameMode[];
+  status: "available" | "coming-soon";
+};
+
+export const games: Game[] = [
+  {
+    id: "impostor",
+    name: "Impostor",
+    description:
+      "Everyone receives the same secret word except one player. Give clues, identify suspicious answers, and vote out the impostor.",
+    category: "Social Deduction",
+    minPlayers: 3,
+    maxPlayers: 8,
+    modes: [],
+    status: "available",
+  },
+  {
+    id: "trivia-blitz",
+    name: "Trivia Blitz",
+    description:
+      "Compete against your friends in a fast-paced trivia game. Answer questions, earn points, and claim the top spot.",
+    category: "Trivia",
+    minPlayers: 2,
+    maxPlayers: 8,
+    modes: [],
+    status: "available",
+  },
+  {
+    id: "word-trap",
+    name: "Word Trap",
+    description:
+      "Get your friends to guess a secret word without saying any of its forbidden words.",
+    category: "Word Game",
+    minPlayers: 3,
+    maxPlayers: 8,
+    modes: [
+      {
+        id: "teams",
+        name: "Team Mode",
+        description:
+          "Split into teams, take turns giving clues, and earn points together.",
+      },
+      {
+        id: "individual",
+        name: "Individual Mode",
+        description:
+          "Take turns giving clues while everyone competes for their own points.",
+      },
+    ],
+    status: "available",
+  },
+];
