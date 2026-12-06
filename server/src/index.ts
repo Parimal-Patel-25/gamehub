@@ -72,6 +72,10 @@ type StartGameResponse =
   | { success: true; room: Room }
   | { success: false; error: string };
 
+type LeaveRoomResponse =
+  | { success: true }
+  | { success: false; error: string };
+
 const rooms = new Map<string, Room>();
 const disconnectTimers = new Map<string, NodeJS.Timeout>();
 
@@ -99,8 +103,14 @@ function broadcastRoom(room: Room): void {
 }
 
 function removePlayer(room: Room, playerId: string): void {
+  const disconnectTimer = disconnectTimers.get(playerId);
+
+  if (disconnectTimer) {
+    clearTimeout(disconnectTimer);
+    disconnectTimers.delete(playerId);
+  }
+
   room.players = room.players.filter((player) => player.id !== playerId);
-  disconnectTimers.delete(playerId);
 
   if (room.players.length === 0) {
     rooms.delete(room.code);
@@ -109,13 +119,18 @@ function removePlayer(room: Room, playerId: string): void {
   }
 
   if (room.hostId === playerId) {
-    room.hostId = room.players[0].id;
+    const nextHost =
+      room.players.find((player) => player.isConnected) || room.players[0];
+
+    room.hostId = nextHost.id;
 
     room.players.forEach((player) => {
       player.isHost = player.id === room.hostId;
     });
 
-    console.log(`New host for room ${room.code}: ${room.hostId}`);
+    console.log(
+      `New host for room ${room.code}: ${nextHost.nickname}`
+    );
   }
 
   broadcastRoom(room);
@@ -413,6 +428,47 @@ io.on("connection", (socket: Socket) => {
 
       callback({ success: true, room });
       broadcastRoom(room);
+    }
+  );
+
+  socket.on(
+    "leave-room",
+    (callback?: (response: LeaveRoomResponse) => void) => {
+      const roomCode = socket.data.roomCode as string | undefined;
+      const playerId = socket.data.playerId as string | undefined;
+
+      if (!roomCode || !playerId) {
+        callback?.({
+          success: false,
+          error: "You are not connected to a room.",
+        });
+        return;
+      }
+
+      const room = rooms.get(roomCode);
+
+      if (!room) {
+        callback?.({
+          success: false,
+          error: "Room not found.",
+        });
+        return;
+      }
+
+      socket.leave(roomCode);
+
+      delete socket.data.roomCode;
+      delete socket.data.playerId;
+
+      const player = room.players.find((item) => item.id === playerId);
+
+      removePlayer(room, playerId);
+
+      console.log(
+        `${player?.nickname || "Player"} left room ${roomCode}`
+      );
+
+      callback?.({ success: true });
     }
   );
 

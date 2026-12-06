@@ -2,7 +2,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { socket } from "../../lib/socket";
 
@@ -45,8 +45,18 @@ type StartGameResponse =
       error: string;
     };
 
+type LeaveRoomResponse =
+  | {
+      success: true;
+    }
+  | {
+      success: false;
+      error: string;
+    };
+
 export default function RoomLobbyPage() {
   const params = useParams<{ code: string }>();
+  const router = useRouter();
   const code = params.code.toUpperCase();
 
   const [room, setRoom] = useState<Room | null>(null);
@@ -56,6 +66,8 @@ export default function RoomLobbyPage() {
   const [copied, setCopied] = useState(false);
   const [startError, setStartError] = useState("");
   const [starting, setStarting] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [leaveError, setLeaveError] = useState("");
 
   useEffect(() => {
     const savedPlayerId = sessionStorage.getItem("gamebase-player-id");
@@ -146,6 +158,38 @@ export default function RoomLobbyPage() {
       setCopied(false);
       alert("Unable to copy the invite link. Please copy it from your browser.");
     }
+  }
+
+  function leaveRoom() {
+    if (!socket.connected || leaving) {
+      setLeaveError("Unable to leave because you're disconnected from the server.");
+      return;
+    }
+
+    setLeaving(true);
+    setLeaveError("");
+
+    socket.timeout(5000).emit(
+      "leave-room",
+      (timeoutError: Error | null, response?: LeaveRoomResponse) => {
+        setLeaving(false);
+
+        if (timeoutError || !response) {
+          setLeaveError("The server did not respond. Please try again.");
+          return;
+        }
+
+        if (!response.success) {
+          setLeaveError(response.error);
+          return;
+        }
+
+        sessionStorage.removeItem("gamebase-player-id");
+        sessionStorage.removeItem("gamebase-room-code");
+
+        router.push("/");
+      }
+    );
   }
 
   if (loading) {
@@ -239,13 +283,19 @@ export default function RoomLobbyPage() {
   return (
     <main className="min-h-screen bg-background px-6 py-8 text-foreground">
       <div className="mx-auto max-w-4xl">
-        <Link
-          href="/"
-          className="inline-flex items-center gap-2 text-sm text-muted transition hover:text-foreground"
+        <button
+          type="button"
+          onClick={leaveRoom}
+          disabled={leaving}
+          className="inline-flex items-center gap-2 text-sm text-muted transition hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
         >
           <span aria-hidden="true">←</span>
-          Leave room
-        </Link>
+          {leaving ? "Leaving room..." : "Leave room"}
+        </button>
+
+        {leaveError && (
+          <p className="mt-3 text-sm text-red-400">{leaveError}</p>
+        )}
 
         <div className="mt-12 flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
           <div>
