@@ -21,6 +21,7 @@ type Room = {
   playerLimit: number;
   isPrivate: boolean;
   createdAt: number;
+  hasStarted: boolean;
 };
 
 type RoomResponse =
@@ -28,6 +29,16 @@ type RoomResponse =
       success: true;
       room: Room;
       playerId: string;
+    }
+  | {
+      success: false;
+      error: string;
+    };
+
+type StartGameResponse =
+  | {
+      success: true;
+      room: Room;
     }
   | {
       success: false;
@@ -43,6 +54,8 @@ export default function RoomLobbyPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+  const [startError, setStartError] = useState("");
+  const [starting, setStarting] = useState(false);
 
   useEffect(() => {
     const savedPlayerId = sessionStorage.getItem("gamebase-player-id");
@@ -63,6 +76,11 @@ export default function RoomLobbyPage() {
     function handleRoomUpdated(updatedRoom: Room) {
       if (updatedRoom.code === code) {
         setRoom(updatedRoom);
+
+        if (updatedRoom.hasStarted) {
+          setStarting(false);
+          setStartError("");
+        }
       }
     }
 
@@ -133,7 +151,7 @@ export default function RoomLobbyPage() {
   if (loading) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-background text-foreground">
-        <p className="text-muted">Reconnecting to room...</p>
+        <p className="text-muted">Loading room...</p>
       </main>
     );
   }
@@ -160,6 +178,64 @@ export default function RoomLobbyPage() {
 
   const isHost = room.hostId === playerId;
 
+  const currentPlayer = room.players.find(
+    (player) => player.id === playerId
+  );
+
+  const everyoneReady =
+    room.players.length >= 3 &&
+    room.players.every((player) => player.isReady && player.isConnected);
+
+  function toggleReady() {
+    if (
+      !socket.connected ||
+      !currentPlayer ||
+      !currentPlayer.isConnected ||
+      !room ||
+      room.hasStarted
+    ) {
+      return;
+    }
+
+    socket.emit("set-ready", {
+      isReady: !currentPlayer.isReady,
+    });
+  }
+
+  function startGame() {
+    if (
+      !socket.connected ||
+      !isHost ||
+      !everyoneReady ||
+      !room ||
+      room.hasStarted
+    ) {
+      return;
+    }
+
+    setStartError("");
+    setStarting(true);
+
+    socket.timeout(5000).emit(
+      "start-game",
+      (timeoutError: Error | null, response?: StartGameResponse) => {
+        setStarting(false);
+
+        if (timeoutError || !response) {
+          setStartError("The server did not respond. Please try again.");
+          return;
+        }
+
+        if (!response.success) {
+          setStartError(response.error);
+          return;
+        }
+
+        setRoom(response.room);
+      }
+    );
+  }
+
   return (
     <main className="min-h-screen bg-background px-6 py-8 text-foreground">
       <div className="mx-auto max-w-4xl">
@@ -177,10 +253,12 @@ export default function RoomLobbyPage() {
               Gamebase lobby
             </p>
             <h1 className="mt-3 text-4xl font-bold tracking-tight sm:text-5xl">
-              Your room is ready.
+              {room.hasStarted ? "Game starting..." : "Your room is ready."}
             </h1>
             <p className="mt-3 text-muted">
-              Invite your friends and get the game night started.
+              {room.hasStarted
+                ? "Everyone is ready. Get ready to play!"
+                : "Invite your friends and get the game night started."}
             </p>
           </div>
 
@@ -251,24 +329,100 @@ export default function RoomLobbyPage() {
                   </div>
                 </div>
 
-                <span className="text-sm text-muted">
-                  {player.isReady ? "Ready" : "Not ready"}
-                  {!player.isConnected ? " · Disconnected" : ""}
-                </span>
+                <div className="text-right">
+                  <p
+                    className={`text-sm font-semibold ${
+                      player.isReady ? "text-green-400" : "text-red-400"
+                    }`}
+                  >
+                    {player.isReady ? "Ready" : "Unready"}
+                  </p>
+                  <p
+                    className={`mt-1 text-xs ${
+                      player.isConnected ? "text-muted" : "text-red-400"
+                    }`}
+                  >
+                    {player.isConnected ? "Connected" : "Disconnected"}
+                  </p>
+                </div>
               </div>
             ))}
           </div>
 
-          <div className="mt-8 rounded-2xl border border-white/10 bg-surface-secondary p-5">
-            <p className="font-medium">
-              {isHost ? "You're the host" : "Waiting for the host"}
-            </p>
-            <p className="mt-2 text-sm leading-6 text-muted">
-              {isHost
-                ? "Once your friends join, you'll be able to start a game."
-                : "The host will start the game when everyone is ready."}
-            </p>
-          </div>
+          {currentPlayer && (
+            <div className="mt-6">
+              <button
+                type="button"
+                onClick={toggleReady}
+                disabled={
+                  !currentPlayer.isConnected ||
+                  !socket.connected ||
+                  room.hasStarted
+                }
+                className={`w-full rounded-xl px-6 py-4 font-semibold text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50 ${
+                  currentPlayer.isReady ? "bg-red-600" : "bg-green-600"
+                }`}
+              >
+                {currentPlayer.isReady ? "Unready" : "Ready"}
+              </button>
+            </div>
+          )}
+
+          {isHost && !room.hasStarted && (
+            <div className="mt-4">
+              <button
+                type="button"
+                onClick={startGame}
+                disabled={!everyoneReady || !socket.connected || starting}
+                className="w-full rounded-xl bg-accent-secondary px-6 py-4 font-semibold text-background transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {starting ? "Starting..." : "Start Game"}
+              </button>
+
+              <p className="mt-3 text-center text-sm text-muted">
+                {room.players.length < 3
+                  ? "At least 3 players are needed to start."
+                  : !everyoneReady
+                    ? "Waiting for everyone to be connected and ready."
+                    : "Everyone is ready. Start the game when you're ready!"}
+              </p>
+
+              {startError && (
+                <p className="mt-3 text-center text-sm text-red-400">
+                  {startError}
+                </p>
+              )}
+            </div>
+          )}
+
+          {room.hasStarted && (
+            <div className="mt-6 rounded-2xl border border-green-500/30 bg-green-500/10 p-5 text-center">
+              <p className="text-lg font-semibold text-green-400">
+                Game starting...
+              </p>
+              <p className="mt-2 text-sm text-muted">
+                Everyone is ready. Your game will begin here once a game is selected.
+              </p>
+            </div>
+          )}
+
+          {!isHost && !room.hasStarted && (
+            <div className="mt-8 rounded-2xl border border-white/10 bg-surface-secondary p-5">
+              <p className="font-medium">Waiting for the host</p>
+              <p className="mt-2 text-sm leading-6 text-muted">
+                The host will start the game when everyone is ready.
+              </p>
+            </div>
+          )}
+
+          {isHost && !room.hasStarted && (
+            <div className="mt-8 rounded-2xl border border-white/10 bg-surface-secondary p-5">
+              <p className="font-medium">You're the host</p>
+              <p className="mt-2 text-sm leading-6 text-muted">
+                Once everyone is ready, you can start the game.
+              </p>
+            </div>
+          )}
         </section>
 
         <p className="mt-8 text-center text-sm text-muted">

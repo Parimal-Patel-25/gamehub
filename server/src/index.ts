@@ -38,6 +38,7 @@ type Room = {
   playerLimit: number;
   isPrivate: boolean;
   createdAt: number;
+  hasStarted: boolean;
 };
 
 type CreateRoomPayload = {
@@ -64,6 +65,10 @@ type RoomResponse =
   | { success: false; error: string };
 
 type GetRoomResponse =
+  | { success: true; room: Room }
+  | { success: false; error: string };
+
+type StartGameResponse =
   | { success: true; room: Room }
   | { success: false; error: string };
 
@@ -162,6 +167,7 @@ io.on("connection", (socket: Socket) => {
         playerLimit,
         isPrivate: true,
         createdAt: Date.now(),
+        hasStarted: false,
       };
 
       rooms.set(code, room);
@@ -197,6 +203,14 @@ io.on("connection", (socket: Socket) => {
 
       if (!room) {
         callback({ success: false, error: "Room not found." });
+        return;
+      }
+
+      if (room.hasStarted) {
+        callback({
+          success: false,
+          error: "This game has already started.",
+        });
         return;
       }
 
@@ -323,15 +337,84 @@ io.on("connection", (socket: Socket) => {
     if (!roomCode || !playerId) return;
 
     const room = rooms.get(roomCode);
-    if (!room) return;
+    if (!room || room.hasStarted) return;
 
     const player = room.players.find((item) => item.id === playerId);
-    if (!player) return;
+    if (!player || !player.isConnected) return;
 
     player.isReady = Boolean(payload.isReady);
 
     broadcastRoom(room);
   });
+
+  socket.on(
+    "start-game",
+    (callback: (response: StartGameResponse) => void) => {
+      const roomCode = socket.data.roomCode as string | undefined;
+      const playerId = socket.data.playerId as string | undefined;
+
+      if (!roomCode || !playerId) {
+        callback({
+          success: false,
+          error: "You are not connected to a room.",
+        });
+        return;
+      }
+
+      const room = rooms.get(roomCode);
+
+      if (!room) {
+        callback({
+          success: false,
+          error: "Room not found.",
+        });
+        return;
+      }
+
+      if (room.hostId !== playerId) {
+        callback({
+          success: false,
+          error: "Only the host can start the game.",
+        });
+        return;
+      }
+
+      if (room.hasStarted) {
+        callback({
+          success: false,
+          error: "The game has already started.",
+        });
+        return;
+      }
+
+      if (room.players.length < 3) {
+        callback({
+          success: false,
+          error: "At least 3 players are required to start.",
+        });
+        return;
+      }
+
+      const everyoneReady = room.players.every(
+        (player) => player.isReady && player.isConnected
+      );
+
+      if (!everyoneReady) {
+        callback({
+          success: false,
+          error: "Everyone must be connected and ready before starting.",
+        });
+        return;
+      }
+
+      room.hasStarted = true;
+
+      console.log(`Game started in room ${room.code}`);
+
+      callback({ success: true, room });
+      broadcastRoom(room);
+    }
+  );
 
   socket.on("disconnect", () => {
     const roomCode = socket.data.roomCode as string | undefined;
