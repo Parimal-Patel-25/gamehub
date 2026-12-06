@@ -11,6 +11,7 @@ type Player = {
   nickname: string;
   isHost: boolean;
   isReady: boolean;
+  isConnected: boolean;
 };
 
 type Room = {
@@ -22,10 +23,11 @@ type Room = {
   createdAt: number;
 };
 
-type GetRoomResponse =
+type RoomResponse =
   | {
       success: true;
       room: Room;
+      playerId: string;
     }
   | {
       success: false;
@@ -47,18 +49,16 @@ export default function RoomLobbyPage() {
     const savedRoomCode = sessionStorage.getItem("gamebase-room-code");
 
     if (!savedPlayerId || savedRoomCode !== code) {
-      setError("Your room session could not be found. Please create or join a room again.");
+      setError(
+        "Your room session could not be found. Please create or join a room again."
+      );
       setLoading(false);
       return;
     }
 
     setPlayerId(savedPlayerId);
 
-    if (!socket.connected) {
-      setError("Your connection to the room was lost. Please create or join a room again.");
-      setLoading(false);
-      return;
-    }
+    let hasRequestedRoom = false;
 
     function handleRoomUpdated(updatedRoom: Room) {
       if (updatedRoom.code === code) {
@@ -66,31 +66,55 @@ export default function RoomLobbyPage() {
       }
     }
 
+    function handleConnect() {
+      if (hasRequestedRoom) return;
+
+      hasRequestedRoom = true;
+
+      socket.timeout(5000).emit(
+        "reconnect-room",
+        {
+          code,
+          playerId: savedPlayerId,
+        },
+        (timeoutError: Error | null, response?: RoomResponse) => {
+          if (timeoutError || !response) {
+            setError("Unable to reconnect to the room. Please try again.");
+            setLoading(false);
+            return;
+          }
+
+          if (!response.success) {
+            setError(response.error);
+            setLoading(false);
+            return;
+          }
+
+          setRoom(response.room);
+          setLoading(false);
+        }
+      );
+    }
+
+    function handleConnectError() {
+      setError("Unable to connect to the server. Please try again.");
+      setLoading(false);
+    }
+
     socket.on("room-updated", handleRoomUpdated);
+    socket.on("connect", handleConnect);
+    socket.on("connect_error", handleConnectError);
 
-    socket.timeout(5000).emit(
-      "get-room",
-      { code },
-      (timeoutError: Error | null, response: GetRoomResponse) => {
-        if (timeoutError) {
-          setError("Unable to retrieve the room. Please try again.");
-          setLoading(false);
-          return;
-        }
-
-        if (!response.success) {
-          setError(response.error);
-          setLoading(false);
-          return;
-        }
-
-        setRoom(response.room);
-        setLoading(false);
-      }
-    );
+    if (socket.connected) {
+      handleConnect();
+    } else {
+      socket.connect();
+    }
 
     return () => {
       socket.off("room-updated", handleRoomUpdated);
+      socket.off("connect", handleConnect);
+      socket.off("connect_error", handleConnectError);
     };
   }, [code]);
 
@@ -109,7 +133,7 @@ export default function RoomLobbyPage() {
   if (loading) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-background text-foreground">
-        <p className="text-muted">Loading room...</p>
+        <p className="text-muted">Reconnecting to room...</p>
       </main>
     );
   }
@@ -229,6 +253,7 @@ export default function RoomLobbyPage() {
 
                 <span className="text-sm text-muted">
                   {player.isReady ? "Ready" : "Not ready"}
+                  {!player.isConnected ? " · Disconnected" : ""}
                 </span>
               </div>
             ))}

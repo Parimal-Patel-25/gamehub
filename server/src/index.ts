@@ -9,6 +9,7 @@ const app = express();
 const httpServer = createServer(app);
 
 const PORT = Number(process.env.PORT) || 4000;
+const RECONNECT_WINDOW = 30_000;
 
 const allowedOrigin = process.env.CLIENT_ORIGIN || "*";
 
@@ -27,6 +28,7 @@ type Player = {
   nickname: string;
   isHost: boolean;
   isReady: boolean;
+  isConnected: boolean;
 };
 
 type Room = {
@@ -48,6 +50,11 @@ type JoinRoomPayload = {
   nickname: string;
 };
 
+type ReconnectPayload = {
+  code: string;
+  playerId: string;
+};
+
 type ReadyPayload = {
   isReady: boolean;
 };
@@ -61,6 +68,7 @@ type GetRoomResponse =
   | { success: false; error: string };
 
 const rooms = new Map<string, Room>();
+const disconnectTimers = new Map<string, NodeJS.Timeout>();
 
 function generateRoomCode(): string {
   const characters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -83,6 +91,29 @@ function createUniqueRoomCode(): string {
 
 function broadcastRoom(room: Room): void {
   io.to(room.code).emit("room-updated", room);
+}
+
+function removePlayer(room: Room, playerId: string): void {
+  room.players = room.players.filter((player) => player.id !== playerId);
+  disconnectTimers.delete(playerId);
+
+  if (room.players.length === 0) {
+    rooms.delete(room.code);
+    console.log(`Room closed: ${room.code}`);
+    return;
+  }
+
+  if (room.hostId === playerId) {
+    room.hostId = room.players[0].id;
+
+    room.players.forEach((player) => {
+      player.isHost = player.id === room.hostId;
+    });
+
+    console.log(`New host for room ${room.code}: ${room.hostId}`);
+  }
+
+  broadcastRoom(room);
 }
 
 app.get("/", (_req, res) => {
@@ -121,6 +152,7 @@ io.on("connection", (socket: Socket) => {
         nickname,
         isHost: true,
         isReady: true,
+        isConnected: true,
       };
 
       const room: Room = {
@@ -180,6 +212,7 @@ io.on("connection", (socket: Socket) => {
         nickname,
         isHost: false,
         isReady: false,
+        isConnected: true,
       };
 
       room.players.push(player);
@@ -189,6 +222,63 @@ io.on("connection", (socket: Socket) => {
       socket.data.playerId = playerId;
 
       console.log(`${nickname} joined room ${code}`);
+
+      callback({ success: true, room, playerId });
+      broadcastRoom(room);
+    }
+  );
+
+  socket.on(
+    "reconnect-room",
+    (
+      payload: ReconnectPayload,
+      callback: (response: RoomResponse) => void
+    ) => {
+      const code = payload.code?.trim().toUpperCase();
+      const playerId = payload.playerId?.trim();
+
+      if (!code || !playerId) {
+        callback({
+          success: false,
+          error: "Missing room or player information.",
+        });
+        return;
+      }
+
+      const room = rooms.get(code);
+
+      if (!room) {
+        callback({
+          success: false,
+          error: "Room not found. It may have expired.",
+        });
+        return;
+      }
+
+      const player = room.players.find((item) => item.id === playerId);
+
+      if (!player) {
+        callback({
+          success: false,
+          error: "Your player session has expired. Please join again.",
+        });
+        return;
+      }
+
+      const disconnectTimer = disconnectTimers.get(playerId);
+
+      if (disconnectTimer) {
+        clearTimeout(disconnectTimer);
+        disconnectTimers.delete(playerId);
+      }
+
+      player.isConnected = true;
+
+      socket.join(code);
+      socket.data.roomCode = code;
+      socket.data.playerId = playerId;
+
+      console.log(`${player.nickname} reconnected to room ${code}`);
 
       callback({ success: true, room, playerId });
       broadcastRoom(room);
@@ -254,21 +344,33 @@ io.on("connection", (socket: Socket) => {
     const room = rooms.get(roomCode);
     if (!room) return;
 
-    room.players = room.players.filter((player) => player.id !== playerId);
+    const player = room.players.find((item) => item.id === playerId);
+    if (!player) return;
 
-    if (room.players.length === 0) {
-      rooms.delete(roomCode);
-      console.log(`Room closed: ${roomCode}`);
-      return;
+    player.isConnected = false;
+
+    const existingTimer = disconnectTimers.get(playerId);
+
+    if (existingTimer) {
+      clearTimeout(existingTimer);
     }
 
-    if (room.hostId === playerId) {
-      room.hostId = room.players[0].id;
+    const timer = setTimeout(() => {
+      const currentRoom = rooms.get(roomCode);
+      if (!currentRoom) return;
 
-      room.players.forEach((player) => {
-        player.isHost = player.id === room.hostId;
-      });
-    }
+      const currentPlayer = currentRoom.players.find(
+        (item) => item.id === playerId
+      );
+
+      if (!currentPlayer || currentPlayer.isConnected) return;
+
+      console.log(`${currentPlayer.nickname} timed out of room ${roomCode}`);
+
+      removePlayer(currentRoom, playerId);
+    }, RECONNECT_WINDOW);
+
+    disconnectTimers.set(playerId, timer);
 
     broadcastRoom(room);
   });

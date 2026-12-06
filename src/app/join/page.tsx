@@ -4,7 +4,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { getRoom, getPlayerIdForSession } from "../lib/rooms";
+import { socket } from "../lib/socket";
 
 export default function JoinRoomPage() {
   const router = useRouter();
@@ -12,6 +12,7 @@ export default function JoinRoomPage() {
   const [nickname, setNickname] = useState("");
   const [roomCode, setRoomCode] = useState("");
   const [error, setError] = useState("");
+  const [isJoining, setIsJoining] = useState(false);
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -25,32 +26,54 @@ export default function JoinRoomPage() {
       return;
     }
 
+    if (trimmedNickname.length > 20) {
+      setError("Nicknames must be 20 characters or fewer.");
+      return;
+    }
+
     if (normalizedCode.length !== 6) {
       setError("Room codes must be 6 characters long.");
       return;
     }
 
-    const room = getRoom(normalizedCode);
+    setIsJoining(true);
 
-    if (!room) {
-      setError("Room not found. Check the code and try again.");
-      return;
+    if (!socket.connected) {
+      socket.connect();
     }
 
-    const playerId = getPlayerIdForSession();
+    socket.timeout(5000).emit(
+      "join-room",
+      {
+        code: normalizedCode,
+        nickname: trimmedNickname,
+      },
+      (
+        timeoutError: Error | null,
+        response?: {
+          success: boolean;
+          room?: { code: string };
+          playerId?: string;
+          error?: string;
+        }
+      ) => {
+        setIsJoining(false);
 
-    if (room.players.some((player) => player.id === playerId)) {
-      router.push(`/room/${room.code}`);
-      return;
-    }
+        if (timeoutError || !response) {
+          setError("Could not connect to the server. Please try again.");
+          return;
+        }
 
-    if (room.players.length >= room.playerLimit) {
-      setError("This room is full.");
-      return;
-    }
+        if (!response.success || !response.room || !response.playerId) {
+          setError(response.error || "Unable to join this room.");
+          return;
+        }
 
-    setError(
-      "This room is saved in another browser session. Cross-device joining is coming next."
+        sessionStorage.setItem("gamebase-player-id", response.playerId);
+        sessionStorage.setItem("gamebase-room-code", response.room.code);
+
+        router.push(`/room/${response.room.code}`);
+      }
     );
   }
 
@@ -145,10 +168,10 @@ export default function JoinRoomPage() {
 
           <button
             type="submit"
-            disabled={!nickname.trim() || roomCode.length !== 6}
+            disabled={!nickname.trim() || roomCode.length !== 6 || isJoining}
             className="w-full rounded-xl bg-accent-secondary px-6 py-4 font-semibold text-background transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
           >
-            Join room
+            {isJoining ? "Joining..." : "Join room"}
           </button>
         </form>
 
