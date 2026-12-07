@@ -48,6 +48,25 @@ const COLOR_STYLES: Record<CardColor, string> = {
   yellow: "bg-amber-600",
 };
 
+// Hex values matching COLOR_STYLES (blue-700, red-700, green-700, amber-600)
+const COLOR_HEX: Record<CardColor, string> = {
+  blue: "#1D4ED8",
+  red: "#B91C1C",
+  green: "#15803D",
+  yellow: "#D97706",
+};
+
+// Lighter tint of each color, used for the medallion rim and halo
+const COLOR_RIM: Record<CardColor, string> = {
+  blue: "#9DB8FF",
+  red: "#FF9F9F",
+  green: "#86E3A8",
+  yellow: "#FFD98A",
+};
+
+// Four-color ring for the colorless Wild card
+const WILD_RING = `conic-gradient(from 45deg, ${COLOR_HEX.red}, ${COLOR_HEX.yellow}, ${COLOR_HEX.green}, ${COLOR_HEX.blue}, ${COLOR_HEX.red})`;
+
 const COLOR_LABELS: Record<CardColor, string> = {
   blue: "Blue",
   red: "Red",
@@ -64,6 +83,21 @@ const ACTION_NAMES: Record<string, string> = {
   counter: "Counter",
   wild: "Wild",
 };
+
+// NOTE: the skip file was originally mislabeled. Make sure public/images/cards has
+//   skip.png      -> the crossed-out arrow symbol
+//   card-back.jpg -> the dark ornate card back
+const CARD_IMAGES: Record<string, string> = {
+  skip: "/images/cards/skip.png",
+  swap: "/images/cards/swap.png",
+  chaos: "/images/cards/chaos.png",
+  reverse: "/images/cards/reverse.png",
+  "draw-two": "/images/cards/draw-two.png",
+  counter: "/images/cards/counter.png",
+  wild: "/images/cards/wild.png",
+};
+
+const CARD_BACK_IMAGE = "/images/cards/card-back.jpg";
 
 function getCardLabel(card: WildRushCard): string {
   if (card.type === "number") return String(card.value);
@@ -123,80 +157,65 @@ function isCardPlayable(
 
 function CardSymbol({
   type,
-  size = "h-12 w-12 sm:h-16 sm:w-16",
+  size = "h-full w-full",
 }: {
   type: string;
   size?: string;
 }) {
-  const common = {
-    fill: "none",
-    stroke: "currentColor",
-    strokeWidth: 5.5,
-    strokeLinecap: "round" as const,
-    strokeLinejoin: "round" as const,
-  };
+  const image = CARD_IMAGES[type];
+
+  if (!image) return null;
 
   return (
-    <svg
-      viewBox="0 0 100 100"
-      className={`${size} drop-shadow-[0_3px_3px_rgba(0,0,0,0.3)]`}
+    <img
+      src={image}
+      alt=""
       aria-hidden="true"
+      draggable={false}
+      className={`${size} object-contain drop-shadow-[0_2px_3px_rgba(0,0,0,0.6)]`}
+    />
+  );
+}
+
+/**
+ * Dark circular medallion with a rim in the card's color.
+ * The tan/purple artwork stays readable on any card color, while the rim and halo
+ * keep the color obvious. Wild gets a four-color ring, Counter a neutral purple one.
+ */
+function SymbolMedallion({
+  type,
+  color,
+}: {
+  type: string;
+  color?: CardColor | null;
+}) {
+  const hex = color ? COLOR_HEX[color] : "#9675A8";
+  const rim = color ? COLOR_RIM[color] : "#D9C2E6";
+  const isWild = type === "wild";
+
+  return (
+    <span
+      className="pointer-events-none absolute left-1/2 top-1/2 z-10 aspect-square w-[82%] -translate-x-1/2 -translate-y-1/2 rounded-full p-[3px]"
+      style={{
+        background: isWild
+          ? WILD_RING
+          : `linear-gradient(135deg, ${rim}, ${hex})`,
+        boxShadow: isWild
+          ? "0 0 12px 1px rgba(217,194,230,0.4), 0 3px 6px rgba(0,0,0,0.4)"
+          : `0 0 12px 1px ${rim}66, 0 3px 6px rgba(0,0,0,0.4)`,
+      }}
     >
-      {type === "skip" && (
-        <g {...common}>
-          <circle cx="50" cy="50" r="31" />
-          <path d="M28 72 72 28" strokeWidth="9" />
-        </g>
-      )}
-
-      {type === "swap" && (
-        <g {...common}>
-          <path d="M20 58V48a12 12 0 0 1 12-12h46" />
-          <path d="m66 24 12 12-12 12" />
-          <path d="M20 66h46a12 12 0 0 0 12-12" />
-          <path d="m32 78-12-12 12-12" />
-        </g>
-      )}
-
-      {type === "reverse" && (
-        <g {...common}>
-          <path d="M77 39A30 30 0 0 0 24 32" />
-          <path d="M24 32 23 13M24 32l19-2" />
-          <path d="M23 61a30 30 0 0 0 53 7" />
-          <path d="m76 68 1 19M76 68l-19 2" />
-        </g>
-      )}
-
-      {type === "chaos" && (
-        <g {...common} strokeWidth={5}>
-          <rect
-            x="20"
-            y="34"
-            width="34"
-            height="44"
-            rx="7"
-            transform="rotate(-12 37 56)"
-          />
-          <rect
-            x="38"
-            y="40"
-            width="34"
-            height="44"
-            rx="7"
-            transform="rotate(10 55 62)"
-          />
-          <path d="M68 24a14 14 0 0 1 14 14" />
-          <path d="m76 38 6 0 2-7" />
-        </g>
-      )}
-
-      {type === "counter" && (
-        <g {...common}>
-          <path d="M50 12 79 23v23c0 20-12 34-29 43C33 80 21 66 21 46V23L50 12Z" strokeWidth="5.5" />
-          <path d="m36 49 10 10 20-22" strokeWidth="7" />
-        </g>
-      )}
-    </svg>
+      <span
+        className="flex h-full w-full items-center justify-center rounded-full"
+        style={{
+          background:
+            "radial-gradient(circle at 50% 40%, #35323D 0%, #17161B 80%)",
+          boxShadow: "inset 0 0 12px rgba(0,0,0,0.7)",
+        }}
+      >
+        <CardSymbol type={type} size="h-[84%] w-[84%]" />
+      </span>
+    </span>
   );
 }
 
@@ -216,12 +235,11 @@ function PlayingCard({
   const isWild = card.type === "wild";
   const isCounter = card.type === "counter";
   const isSpecial = isWild || isCounter;
+  const isNumber = card.type === "number";
+
   const colorClass = card.color
     ? COLOR_STYLES[card.color]
     : "bg-[#29272D]";
-
-  const isNumber = card.type === "number";
-  const isDrawTwo = card.type === "draw-two";
 
   return (
     <button
@@ -250,35 +268,14 @@ function PlayingCard({
       <span className="pointer-events-none absolute -right-7 -top-7 h-20 w-20 rounded-full border border-white/10 sm:h-24 sm:w-24" />
       <span className="pointer-events-none absolute -bottom-8 -left-8 h-20 w-20 rounded-full border border-white/10 sm:h-24 sm:w-24" />
 
-      <span className="relative z-10 flex h-full w-full items-center justify-center text-[#C9C9CC]">
-        {isNumber ? (
+      {isNumber ? (
+        <span className="relative z-10 flex h-full w-full items-center justify-center text-[#C9C9CC]">
           <span className="font-black tabular-nums text-[2.65rem] leading-none tracking-tight drop-shadow-[0_3px_1px_rgba(0,0,0,0.25)] sm:text-6xl">
             {card.value}
           </span>
-        ) : isWild ? (
-          <span className="text-center text-xl font-black leading-none tracking-[0.12em] drop-shadow-[0_2px_2px_rgba(0,0,0,0.35)] sm:text-2xl">
-            WILD
-          </span>
-        ) : isDrawTwo ? (
-          <span className="font-black tabular-nums text-4xl leading-none tracking-tighter drop-shadow-[0_3px_1px_rgba(0,0,0,0.25)] sm:text-5xl">
-            +2
-          </span>
-        ) : (
-          <CardSymbol
-            type={card.type}
-            size={
-              card.type === "chaos"
-                ? "h-12 w-12 sm:h-[4.5rem] sm:w-[4.5rem]"
-                : "h-11 w-11 sm:h-16 sm:w-16"
-            }
-          />
-        )}
-      </span>
-
-      {isCounter && (
-        <span className="pointer-events-none absolute bottom-2 left-1 right-1 z-10 whitespace-nowrap text-center text-[7px] font-bold uppercase tracking-[0.1em] text-[#D8BFA7] sm:bottom-3 sm:text-[9px] sm:tracking-[0.14em]">
-          Defend
         </span>
+      ) : (
+        <SymbolMedallion type={card.type} color={card.color} />
       )}
     </button>
   );
@@ -508,8 +505,13 @@ export default function WildRushGame({
       return (
         <div className="mt-3 rounded-2xl border border-[#9675A8]/50 bg-gradient-to-br from-[#302B35] to-[#211F24] p-4 shadow-lg sm:mt-6 sm:p-5">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#B99ACB]/50 bg-[#9675A8]/15">
-              <CardSymbol type="counter" size="h-7 w-7" />
+            <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-xl border border-[#B99ACB]/50 bg-[#17161B]">
+              <img
+                src={CARD_IMAGES.counter}
+                alt=""
+                aria-hidden="true"
+                className="h-full w-full object-contain p-0.5"
+              />
             </div>
             <div>
               <h3 className="text-lg font-bold sm:text-xl">
@@ -771,11 +773,14 @@ export default function WildRushGame({
               <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.16em] text-[#C7A98B] sm:mb-3 sm:text-xs">
                 Draw pile
               </p>
-              <div className="relative flex aspect-[3/4] w-[68px] items-center justify-center rounded-lg border-2 border-[#9675A8] bg-[#29272D] shadow-[0_5px_12px_rgba(0,0,0,0.35)] sm:w-[104px] sm:rounded-xl">
-                <span className="absolute inset-[4px] rounded-md border border-[#C7A98B]/30 sm:inset-[6px] sm:rounded-lg" />
-                <span className="relative max-w-full whitespace-nowrap px-2 text-center text-[9px] font-black tracking-[0.04em] text-[#C7A98B] sm:text-sm sm:tracking-[0.08em]">
-                  WildRush
-                </span>
+              <div className="relative aspect-[3/4] w-[68px] overflow-hidden rounded-lg border-2 border-[#9675A8] shadow-[0_5px_12px_rgba(0,0,0,0.35)] sm:w-[104px] sm:rounded-xl">
+                {/* card back is a 2:3 image; object-fill stretches it slightly to fit the 3:4 card so the gold frame isn't cropped */}
+                <img
+                  src={CARD_BACK_IMAGE}
+                  alt="Wild Rush card back"
+                  draggable={false}
+                  className="absolute inset-0 h-full w-full object-fill"
+                />
               </div>
             </div>
 
