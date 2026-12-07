@@ -3,6 +3,7 @@ import type { Server, Socket } from "socket.io";
 
 import { games } from "../games";
 import { rooms, broadcastRoom } from "../rooms";
+import { gameModules } from "../gameModules";
 
 import type {
   ReadyPayload,
@@ -12,6 +13,11 @@ import type {
 } from "../types";
 
 export function registerGameHandlers(io: Server, socket: Socket): void {
+  // Register game-specific events from every available game module.
+  for (const gameModule of Object.values(gameModules)) {
+    gameModule.registerHandlers(io, socket);
+  }
+
   socket.on("set-ready", (payload: ReadyPayload) => {
     const roomCode = socket.data.roomCode as string | undefined;
     const playerId = socket.data.playerId as string | undefined;
@@ -155,6 +161,16 @@ export function registerGameHandlers(io: Server, socket: Socket): void {
         return;
       }
 
+      const gameModule = gameModules[game.id];
+
+      if (!gameModule) {
+        callback({
+          success: false,
+          error: `${game.name} is not ready yet.`,
+        });
+        return;
+      }
+
       if (room.players.length < game.minPlayers) {
         callback({
           success: false,
@@ -185,10 +201,34 @@ export function registerGameHandlers(io: Server, socket: Socket): void {
 
       room.hasStarted = true;
 
+      gameModule.start(io, room);
+
       console.log(`${game.name} started in room ${room.code}`);
 
       callback({ success: true, room });
       broadcastRoom(io, room);
     }
   );
+
+  // Allow players to recover their private game information after reconnecting.
+  socket.on("request-game-private-info", () => {
+    const roomCode = socket.data.roomCode as string | undefined;
+    const playerId = socket.data.playerId as string | undefined;
+
+    if (!roomCode || !playerId) return;
+
+    const room = rooms.get(roomCode);
+
+    if (!room || !room.hasStarted || !room.selectedGameId) return;
+
+    const player = room.players.find((item) => item.id === playerId);
+
+    if (!player) return;
+
+    const gameModule = gameModules[room.selectedGameId];
+
+    if (!gameModule) return;
+
+    gameModule.sendPrivateInfo(io, room, playerId);
+  });
 }

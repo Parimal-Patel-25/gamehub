@@ -69,6 +69,8 @@ export function registerRoomHandlers(io: Server, socket: Socket): void {
       rooms.set(code, room);
 
       socket.join(code);
+      socket.join(playerId);
+
       socket.data.roomCode = code;
       socket.data.playerId = playerId;
 
@@ -131,6 +133,8 @@ export function registerRoomHandlers(io: Server, socket: Socket): void {
       room.players.push(player);
 
       socket.join(code);
+      socket.join(playerId);
+
       socket.data.roomCode = code;
       socket.data.playerId = playerId;
 
@@ -188,6 +192,8 @@ export function registerRoomHandlers(io: Server, socket: Socket): void {
       player.isConnected = true;
 
       socket.join(code);
+      socket.join(playerId);
+
       socket.data.roomCode = code;
       socket.data.playerId = playerId;
 
@@ -248,6 +254,7 @@ export function registerRoomHandlers(io: Server, socket: Socket): void {
       }
 
       socket.leave(roomCode);
+      socket.leave(playerId);
 
       delete socket.data.roomCode;
       delete socket.data.playerId;

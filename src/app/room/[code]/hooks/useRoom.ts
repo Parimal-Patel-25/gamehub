@@ -3,14 +3,8 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { socket } from "../../../lib/socket";
 import { games } from "../../../lib/games";
-
-type Player = {
-  id: string;
-  nickname: string;
-  isHost: boolean;
-  isReady: boolean;
-  isConnected: boolean;
-};
+import { useImpostorGame } from "./useImpostorGame";
+import type { Player } from "../types/games";
 
 type Room = {
   code: string;
@@ -53,6 +47,10 @@ export function useRoom(code: string) {
   const [leaveError, setLeaveError] = useState("");
   const [selectingGame, setSelectingGame] = useState(false);
   const [selectGameError, setSelectGameError] = useState("");
+
+  const isHost = room?.hostId === playerId;
+
+  const impostorGameState = useImpostorGame(isHost);
 
   useEffect(() => {
     const savedPlayerId = sessionStorage.getItem("gamebase-player-id");
@@ -109,6 +107,10 @@ export function useRoom(code: string) {
 
           setRoom(response.room);
           setLoading(false);
+
+          if (response.room.hasStarted) {
+            socket.emit("request-game-private-info");
+          }
         }
       );
     }
@@ -181,8 +183,6 @@ export function useRoom(code: string) {
     );
   }
 
-  const isHost = room?.hostId === playerId;
-
   const currentPlayer = room?.players.find(
     (player) => player.id === playerId
   );
@@ -197,10 +197,11 @@ export function useRoom(code: string) {
       )
     : false;
 
-  const enoughPlayers = selectedGame && room
-    ? room.players.length >= selectedGame.minPlayers &&
-      room.players.length <= selectedGame.maxPlayers
-    : false;
+  const enoughPlayers =
+    selectedGame && room
+      ? room.players.length >= selectedGame.minPlayers &&
+        room.players.length <= selectedGame.maxPlayers
+      : false;
 
   function toggleReady() {
     if (
@@ -306,6 +307,7 @@ export function useRoom(code: string) {
     selectedGame,
     everyoneReady,
     enoughPlayers,
+    ...impostorGameState,
     copyInviteLink,
     leaveRoom,
     toggleReady,

@@ -9,6 +9,7 @@ import GameSelection from "./components/GameSelection";
 import PlayerList from "./components/PlayerList";
 import RoomActions from "./components/RoomActions";
 import RoomHeader from "./components/RoomHeader";
+import ImpostorGame from "./components/games/ImpostorGame";
 
 export default function RoomLobbyPage() {
   const params = useParams<{ code: string }>();
@@ -30,11 +31,19 @@ export default function RoomLobbyPage() {
     selectedGame,
     everyoneReady,
     enoughPlayers,
+    impostorInfo,
+    impostorGame,
+    startingImpostorVoting,
+    startVotingError,
+    submittingVote,
+    voteError,
     copyInviteLink,
     leaveRoom,
     toggleReady,
     selectGame,
     startGame,
+    startImpostorVoting,
+    submitImpostorVote,
   } = useRoom(code);
 
   if (loading) {
@@ -65,6 +74,8 @@ export default function RoomLobbyPage() {
     );
   }
 
+  const isImpostorGame = room.selectedGameId === "impostor";
+
   return (
     <main className="min-h-screen bg-background px-6 py-8 text-foreground">
       <div className="mx-auto max-w-4xl">
@@ -78,38 +89,67 @@ export default function RoomLobbyPage() {
           onCopyInviteLink={copyInviteLink}
         />
 
-        <GameSelection
-          selectedGameId={room.selectedGameId}
-          playerLimit={room.playerLimit}
-          playerCount={room.players.length}
-          isHost={isHost}
-          hasStarted={room.hasStarted}
-          selectingGame={selectingGame}
-          selectGameError={selectGameError}
-          isConnected={socket.connected}
-          onSelectGame={selectGame}
-        />
+        {room.hasStarted ? (
+          isImpostorGame ? (
+            <ImpostorGame
+              room={room}
+              playerId={playerId}
+              isHost={isHost}
+              impostorInfo={impostorInfo}
+              impostorGame={impostorGame}
+              startingImpostorVoting={startingImpostorVoting}
+              startVotingError={startVotingError}
+              submittingVote={submittingVote}
+              voteError={voteError}
+              startImpostorVoting={startImpostorVoting}
+              submitImpostorVote={submitImpostorVote}
+            />
+          ) : (
+            <section className="mt-16 text-center">
+              <h1 className="text-3xl font-bold">
+                {selectedGame?.name || "Game started"}
+              </h1>
+              <p className="mt-4 text-muted">
+                This game is not implemented yet.
+              </p>
+            </section>
+          )
+        ) : (
+          <>
+            <GameSelection
+              selectedGameId={room.selectedGameId}
+              playerLimit={room.playerLimit}
+              playerCount={room.players.length}
+              isHost={isHost}
+              hasStarted={room.hasStarted}
+              selectingGame={selectingGame}
+              selectGameError={selectGameError}
+              isConnected={socket.connected}
+              onSelectGame={selectGame}
+            />
 
-        <PlayerList
-          players={room.players}
-          playerLimit={room.playerLimit}
-          playerId={playerId}
-          hasStarted={room.hasStarted}
-          isConnected={socket.connected}
-          onToggleReady={toggleReady}
-        />
+            <PlayerList
+              players={room.players}
+              playerLimit={room.playerLimit}
+              playerId={playerId}
+              hasStarted={room.hasStarted}
+              isConnected={socket.connected}
+              onToggleReady={toggleReady}
+            />
 
-        <RoomActions
-          isHost={isHost}
-          hasStarted={room.hasStarted}
-          selectedGame={selectedGame}
-          enoughPlayers={enoughPlayers}
-          everyoneReady={everyoneReady}
-          isConnected={socket.connected}
-          starting={starting}
-          startError={startError}
-          onStartGame={startGame}
-        />
+            <RoomActions
+              isHost={isHost}
+              hasStarted={room.hasStarted}
+              selectedGame={selectedGame}
+              enoughPlayers={enoughPlayers}
+              everyoneReady={everyoneReady}
+              isConnected={socket.connected}
+              starting={starting}
+              startError={startError}
+              onStartGame={startGame}
+            />
+          </>
+        )}
 
         <p className="mt-8 text-center text-sm text-muted">
           Your games. Your people. One place.
