@@ -33,6 +33,10 @@ type LeaveRoomResponse =
   | { success: true }
   | { success: false; error: string };
 
+type GameFlowResponse =
+  | { success: true; room: Room }
+  | { success: false; error: string };
+
 export function useRoom(code: string) {
   const router = useRouter();
 
@@ -48,13 +52,18 @@ export function useRoom(code: string) {
   const [selectingGame, setSelectingGame] = useState(false);
   const [selectGameError, setSelectGameError] = useState("");
 
+  const [restartingGame, setRestartingGame] = useState(false);
+  const [restartGameError, setRestartGameError] = useState("");
+  const [returningToLobby, setReturningToLobby] = useState(false);
+  const [returnToLobbyError, setReturnToLobbyError] = useState("");
+
   const isHost = room?.hostId === playerId;
 
   const impostorGameState = useImpostorGame(isHost);
 
   useEffect(() => {
-    const savedPlayerId = sessionStorage.getItem("gamebase-player-id");
-    const savedRoomCode = sessionStorage.getItem("gamebase-room-code");
+    const savedPlayerId = localStorage.getItem("gamebase-player-id");
+    const savedRoomCode = localStorage.getItem("gamebase-room-code");
 
     if (!savedPlayerId || savedRoomCode !== code) {
       router.replace(`/join?code=${code}`);
@@ -62,8 +71,6 @@ export function useRoom(code: string) {
     }
 
     setPlayerId(savedPlayerId);
-
-    let hasRequestedRoom = false;
 
     function handleRoomUpdated(updatedRoom: Room) {
       if (updatedRoom.code === code) {
@@ -74,14 +81,17 @@ export function useRoom(code: string) {
           setStartError("");
           setSelectingGame(false);
           setSelectGameError("");
+          setRestartingGame(false);
+          setRestartGameError("");
+        } else {
+          setReturningToLobby(false);
+          setReturnToLobbyError("");
         }
       }
     }
 
     function handleConnect() {
-      if (hasRequestedRoom) return;
-
-      hasRequestedRoom = true;
+      setError("");
 
       socket.timeout(5000).emit(
         "reconnect-room",
@@ -104,6 +114,7 @@ export function useRoom(code: string) {
 
           setRoom(response.room);
           setLoading(false);
+          setError("");
 
           if (response.room.hasStarted) {
             socket.emit("request-game-private-info");
@@ -113,8 +124,10 @@ export function useRoom(code: string) {
     }
 
     function handleConnectError() {
-      setError("Unable to connect to the server. Please try again.");
-      setLoading(false);
+      if (!room) {
+        setError("Unable to connect to the server. Please try again.");
+        setLoading(false);
+      }
     }
 
     socket.on("room-updated", handleRoomUpdated);
@@ -172,8 +185,8 @@ export function useRoom(code: string) {
           return;
         }
 
-        sessionStorage.removeItem("gamebase-player-id");
-        sessionStorage.removeItem("gamebase-room-code");
+        localStorage.removeItem("gamebase-player-id");
+        localStorage.removeItem("gamebase-room-code");
 
         router.push("/");
       }
@@ -287,6 +300,74 @@ export function useRoom(code: string) {
     );
   }
 
+  function restartGame() {
+    if (
+      !socket.connected ||
+      !isHost ||
+      !room?.hasStarted ||
+      restartingGame ||
+      returningToLobby
+    ) {
+      return;
+    }
+
+    setRestartGameError("");
+    setRestartingGame(true);
+
+    socket.timeout(5000).emit(
+      "restart-game",
+      (timeoutError: Error | null, response?: GameFlowResponse) => {
+        setRestartingGame(false);
+
+        if (timeoutError || !response) {
+          setRestartGameError("The server did not respond. Please try again.");
+          return;
+        }
+
+        if (!response.success) {
+          setRestartGameError(response.error);
+          return;
+        }
+
+        setRoom(response.room);
+      }
+    );
+  }
+
+  function returnToLobby() {
+    if (
+      !socket.connected ||
+      !isHost ||
+      !room?.hasStarted ||
+      restartingGame ||
+      returningToLobby
+    ) {
+      return;
+    }
+
+    setReturnToLobbyError("");
+    setReturningToLobby(true);
+
+    socket.timeout(5000).emit(
+      "return-to-lobby",
+      (timeoutError: Error | null, response?: GameFlowResponse) => {
+        setReturningToLobby(false);
+
+        if (timeoutError || !response) {
+          setReturnToLobbyError("The server did not respond. Please try again.");
+          return;
+        }
+
+        if (!response.success) {
+          setReturnToLobbyError(response.error);
+          return;
+        }
+
+        setRoom(response.room);
+      }
+    );
+  }
+
   return {
     room,
     playerId,
@@ -299,6 +380,10 @@ export function useRoom(code: string) {
     leaveError,
     selectingGame,
     selectGameError,
+    restartingGame,
+    restartGameError,
+    returningToLobby,
+    returnToLobbyError,
     isHost,
     currentPlayer,
     selectedGame,
@@ -310,5 +395,7 @@ export function useRoom(code: string) {
     toggleReady,
     selectGame,
     startGame,
+    restartGame,
+    returnToLobby,
   };
 }

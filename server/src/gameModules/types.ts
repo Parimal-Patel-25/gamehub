@@ -1,4 +1,3 @@
-
 import type { Server, Socket } from "socket.io";
 import type { Room } from "../types";
 
@@ -14,4 +13,16 @@ export type GameModule = {
     room: Room,
     playerId: string
   ) => void;
+
+  sendGameState?: (
+    io: Server,
+    room: Room,
+    playerId: string
+  ) => void;
+
+  canRestart?: (room: Room) => boolean;
+
+  restart?: (io: Server, room: Room) => void;
+
+  reset?: (room: Room) => void;
 };

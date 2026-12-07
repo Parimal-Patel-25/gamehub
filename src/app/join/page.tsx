@@ -50,6 +50,14 @@ function JoinRoomForm() {
       return;
     }
 
+    const savedPlayerId = localStorage.getItem("gamebase-player-id");
+    const savedRoomCode = localStorage.getItem("gamebase-room-code");
+
+    if (savedPlayerId && savedRoomCode === normalizedCode) {
+      router.push(`/room/${normalizedCode}`);
+      return;
+    }
+
     setIsJoining(true);
 
     if (!socket.connected) {
@@ -83,8 +91,8 @@ function JoinRoomForm() {
           return;
         }
 
-        sessionStorage.setItem("gamebase-player-id", response.playerId);
-        sessionStorage.setItem("gamebase-room-code", response.room.code);
+        localStorage.setItem("gamebase-player-id", response.playerId);
+        localStorage.setItem("gamebase-room-code", response.room.code);
 
         router.push(`/room/${response.room.code}`);
       }

@@ -10,12 +10,18 @@ type ImpostorActionResponse =
   | { success: true }
   | { success: false; error: string };
 
+type ImpostorPlayerState = {
+  hasVoted: boolean;
+};
+
 export function useImpostorGame(isHost: boolean) {
   const [impostorInfo, setImpostorInfo] =
     useState<ImpostorPrivateInfo | null>(null);
 
   const [impostorGame, setImpostorGame] =
     useState<ImpostorGameUpdate | null>(null);
+
+  const [hasVoted, setHasVoted] = useState(false);
 
   const [startingImpostorVoting, setStartingImpostorVoting] =
     useState(false);
@@ -37,12 +43,23 @@ export function useImpostorGame(isHost: boolean) {
       setSubmittingVote(false);
     }
 
+    function handleImpostorPlayerState(state: ImpostorPlayerState) {
+      setHasVoted(state.hasVoted);
+      setSubmittingVote(false);
+
+      if (state.hasVoted) {
+        setVoteError("");
+      }
+    }
+
     socket.on("impostor-private-info", handleImpostorPrivateInfo);
     socket.on("impostor-game-update", handleImpostorGameUpdate);
+    socket.on("impostor-player-state", handleImpostorPlayerState);
 
     return () => {
       socket.off("impostor-private-info", handleImpostorPrivateInfo);
       socket.off("impostor-game-update", handleImpostorGameUpdate);
+      socket.off("impostor-player-state", handleImpostorPlayerState);
     };
   }, []);
 
@@ -79,6 +96,7 @@ export function useImpostorGame(isHost: boolean) {
   function submitImpostorVote(targetPlayerId: string) {
     if (
       !socket.connected ||
+      hasVoted ||
       submittingVote ||
       impostorGame?.phase !== "voting"
     ) {
@@ -102,6 +120,8 @@ export function useImpostorGame(isHost: boolean) {
 
         if (!response.success) {
           setVoteError(response.error);
+        } else {
+          setHasVoted(true);
         }
       }
     );
@@ -110,6 +130,7 @@ export function useImpostorGame(isHost: boolean) {
   return {
     impostorInfo,
     impostorGame,
+    hasVoted,
     startingImpostorVoting,
     startVotingError,
     submittingVote,

@@ -27,12 +27,17 @@ export default function RoomLobbyPage() {
     leaveError,
     selectingGame,
     selectGameError,
+    restartingGame,
+    restartGameError,
+    returningToLobby,
+    returnToLobbyError,
     isHost,
     selectedGame,
     everyoneReady,
     enoughPlayers,
     impostorInfo,
     impostorGame,
+    hasVoted,
     startingImpostorVoting,
     startVotingError,
     submittingVote,
@@ -42,6 +47,8 @@ export default function RoomLobbyPage() {
     toggleReady,
     selectGame,
     startGame,
+    restartGame,
+    returnToLobby,
     startImpostorVoting,
     submitImpostorVote,
   } = useRoom(code);
@@ -97,12 +104,19 @@ export default function RoomLobbyPage() {
               isHost={isHost}
               impostorInfo={impostorInfo}
               impostorGame={impostorGame}
+              hasVoted={hasVoted}
               startingImpostorVoting={startingImpostorVoting}
               startVotingError={startVotingError}
               submittingVote={submittingVote}
               voteError={voteError}
+              restartingGame={restartingGame}
+              restartGameError={restartGameError}
+              returningToLobby={returningToLobby}
+              returnToLobbyError={returnToLobbyError}
               startImpostorVoting={startImpostorVoting}
               submitImpostorVote={submitImpostorVote}
+              restartGame={restartGame}
+              returnToLobby={returnToLobby}
             />
           ) : (
             <section className="mt-16 text-center">

@@ -8,7 +8,57 @@ import {
   getImpostorPrivateInfo,
   beginImpostorVoting,
   submitImpostorVote,
+  impostorGames,
 } from "../impostor";
+
+function getPublicGameUpdate(roomCode: string, totalPlayers: number) {
+  const game = impostorGames.get(roomCode);
+
+  if (!game) {
+    return null;
+  }
+
+  if (game.phase === "clues") {
+    return {
+      phase: "clues" as const,
+      turnOrder: game.turnOrder,
+      totalPlayers,
+    };
+  }
+
+  if (game.phase === "voting") {
+    return {
+      phase: "voting" as const,
+      votesSubmitted: Object.keys(game.votes).length,
+      totalPlayers: game.turnOrder.length,
+    };
+  }
+
+  const voteCounts: Record<string, number> = {};
+
+  for (const targetPlayerId of Object.values(game.votes)) {
+    voteCounts[targetPlayerId] =
+      (voteCounts[targetPlayerId] ?? 0) + 1;
+  }
+
+  const highestVoteCount = Math.max(...Object.values(voteCounts));
+
+  const tiedPlayerIds = Object.entries(voteCounts)
+    .filter(([, count]) => count === highestVoteCount)
+    .map(([targetPlayerId]) => targetPlayerId);
+
+  const isTie = tiedPlayerIds.length > 1;
+
+  return {
+    phase: "results" as const,
+    voteCounts,
+    tiedPlayerIds: isTie ? tiedPlayerIds : [],
+    eliminatedPlayerId: isTie ? null : tiedPlayerIds[0],
+    impostorId: game.impostorId,
+    secretWord: game.secretWord,
+    winner: game.winner,
+  };
+}
 
 const impostorModule: GameModule = {
   id: "impostor",
@@ -22,6 +72,10 @@ const impostorModule: GameModule = {
       if (privateInfo) {
         io.to(player.id).emit("impostor-private-info", privateInfo);
       }
+
+      io.to(player.id).emit("impostor-player-state", {
+        hasVoted: false,
+      });
     }
 
     io.to(room.code).emit("impostor-game-update", {
@@ -31,6 +85,18 @@ const impostorModule: GameModule = {
     });
 
     console.log(`Impostor game started in room ${room.code}`);
+  },
+
+  canRestart(room) {
+    return impostorGames.get(room.code)?.phase === "results";
+  },
+
+  restart(io, room) {
+    this.start(io, room);
+  },
+
+  reset(room) {
+    impostorGames.delete(room.code);
   },
 
   registerHandlers(io, socket) {
@@ -69,6 +135,12 @@ const impostorModule: GameModule = {
             error: result.error,
           });
           return;
+        }
+
+        for (const player of room.players) {
+          io.to(player.id).emit("impostor-player-state", {
+            hasVoted: false,
+          });
         }
 
         io.to(roomCode).emit("impostor-game-update", {
@@ -118,38 +190,19 @@ const impostorModule: GameModule = {
         const game = result.game;
         const votesSubmitted = Object.keys(game.votes).length;
 
+        io.to(playerId).emit("impostor-player-state", {
+          hasVoted: true,
+        });
+
         if (game.phase === "results") {
-          const voteCounts: Record<string, number> = {};
-          const votedPlayerIds = Object.values(game.votes) as string[];
-
-          for (const targetPlayerId of votedPlayerIds) {
-            voteCounts[targetPlayerId] =
-              (voteCounts[targetPlayerId] ?? 0) + 1;
-          }
-
-          const highestVoteCount = Math.max(
-            ...Object.values(voteCounts)
+          const update = getPublicGameUpdate(
+            roomCode,
+            game.turnOrder.length
           );
 
-          const tiedPlayerIds = Object.entries(voteCounts)
-            .filter(([, count]) => count === highestVoteCount)
-            .map(([targetPlayerId]) => targetPlayerId);
-
-          const isTie = tiedPlayerIds.length > 1;
-
-          io.to(roomCode).emit("impostor-game-update", {
-            phase: "results",
-            voteCounts,
-            tiedPlayerIds: isTie ? tiedPlayerIds : [],
-            eliminatedPlayerId: isTie ? null : tiedPlayerIds[0],
-            impostorId: game.impostorId,
-            secretWord: game.secretWord,
-            winner: isTie
-              ? null
-              : tiedPlayerIds[0] === game.impostorId
-                ? "players"
-                : "impostor",
-          });
+          if (update) {
+            io.to(roomCode).emit("impostor-game-update", update);
+          }
         } else {
           io.to(roomCode).emit("impostor-game-update", {
             phase: "voting",
@@ -169,6 +222,23 @@ const impostorModule: GameModule = {
     if (privateInfo) {
       io.to(playerId).emit("impostor-private-info", privateInfo);
     }
+  },
+
+  sendGameState(io, room: Room, playerId) {
+    const update = getPublicGameUpdate(room.code, room.players.length);
+    const game = impostorGames.get(room.code);
+
+    if (!update || !game) {
+      return;
+    }
+
+    io.to(playerId).emit("impostor-game-update", update);
+
+    this.sendPrivateInfo(io, room, playerId);
+
+    io.to(playerId).emit("impostor-player-state", {
+      hasVoted: Boolean(game.votes[playerId]),
+    });
   },
 };
 

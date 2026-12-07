@@ -62,8 +62,8 @@ export default function CreateRoomPage() {
           return;
         }
 
-        sessionStorage.setItem("gamebase-player-id", response.playerId);
-        sessionStorage.setItem("gamebase-room-code", response.room.code);
+        localStorage.setItem("gamebase-player-id", response.playerId);
+        localStorage.setItem("gamebase-room-code", response.room.code);
 
         router.push(`/room/${response.room.code}`);
       }

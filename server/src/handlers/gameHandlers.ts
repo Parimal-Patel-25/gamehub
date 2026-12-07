@@ -10,7 +10,12 @@ import type {
   SelectGamePayload,
   SelectGameResponse,
   StartGameResponse,
+  Room,
 } from "../types";
+
+type GameFlowResponse =
+  | { success: true; room: Room }
+  | { success: false; error: string };
 
 export function registerGameHandlers(io: Server, socket: Socket): void {
   // Register game-specific events from every available game module.
@@ -210,7 +215,7 @@ export function registerGameHandlers(io: Server, socket: Socket): void {
     }
   );
 
-  // Allow players to recover their private game information after reconnecting.
+  // Allow players to recover their current game state after reconnecting.
   socket.on("request-game-private-info", () => {
     const roomCode = socket.data.roomCode as string | undefined;
     const playerId = socket.data.playerId as string | undefined;
@@ -229,6 +234,135 @@ export function registerGameHandlers(io: Server, socket: Socket): void {
 
     if (!gameModule) return;
 
-    gameModule.sendPrivateInfo(io, room, playerId);
+    if (gameModule.sendGameState) {
+      gameModule.sendGameState(io, room, playerId);
+    } else {
+      gameModule.sendPrivateInfo(io, room, playerId);
+    }
   });
+
+  // Let the host start a fresh round after the current game finishes.
+  socket.on(
+    "restart-game",
+    (callback?: (response: GameFlowResponse) => void) => {
+      const roomCode = socket.data.roomCode as string | undefined;
+      const playerId = socket.data.playerId as string | undefined;
+
+      if (!roomCode || !playerId) {
+        callback?.({
+          success: false,
+          error: "You are not connected to a room.",
+        });
+        return;
+      }
+
+      const room = rooms.get(roomCode);
+
+      if (!room) {
+        callback?.({ success: false, error: "Room not found." });
+        return;
+      }
+
+      if (room.hostId !== playerId) {
+        callback?.({
+          success: false,
+          error: "Only the host can restart the game.",
+        });
+        return;
+      }
+
+      if (!room.hasStarted || !room.selectedGameId) {
+        callback?.({
+          success: false,
+          error: "There is no finished game to restart.",
+        });
+        return;
+      }
+
+      const gameModule = gameModules[room.selectedGameId];
+
+      if (
+        !gameModule ||
+        !gameModule.canRestart?.(room) ||
+        !gameModule.restart
+      ) {
+        callback?.({
+          success: false,
+          error: "This game cannot be restarted right now.",
+        });
+        return;
+      }
+
+      gameModule.restart(io, room);
+
+      console.log(`Game restarted in room ${room.code}`);
+
+      callback?.({ success: true, room });
+      broadcastRoom(io, room);
+    }
+  );
+
+  // Return everyone to the lobby so the host can choose another game.
+  socket.on(
+    "return-to-lobby",
+    (callback?: (response: GameFlowResponse) => void) => {
+      const roomCode = socket.data.roomCode as string | undefined;
+      const playerId = socket.data.playerId as string | undefined;
+
+      if (!roomCode || !playerId) {
+        callback?.({
+          success: false,
+          error: "You are not connected to a room.",
+        });
+        return;
+      }
+
+      const room = rooms.get(roomCode);
+
+      if (!room) {
+        callback?.({ success: false, error: "Room not found." });
+        return;
+      }
+
+      if (room.hostId !== playerId) {
+        callback?.({
+          success: false,
+          error: "Only the host can return to the lobby.",
+        });
+        return;
+      }
+
+      if (!room.hasStarted || !room.selectedGameId) {
+        callback?.({
+          success: false,
+          error: "There is no finished game to leave.",
+        });
+        return;
+      }
+
+      const gameModule = gameModules[room.selectedGameId];
+
+      if (!gameModule?.canRestart?.(room) || !gameModule.reset) {
+        callback?.({
+          success: false,
+          error: "The game must be finished before returning to the lobby.",
+        });
+        return;
+      }
+
+      gameModule.reset(room);
+
+      room.hasStarted = false;
+      room.selectedGameId = null;
+
+      for (const player of room.players) {
+        player.isReady = false;
+      }
+
+      console.log(`Room ${room.code} returned to the lobby`);
+
+      callback?.({ success: true, room });
+      broadcastRoom(io, room);
+    }
+  );
 }

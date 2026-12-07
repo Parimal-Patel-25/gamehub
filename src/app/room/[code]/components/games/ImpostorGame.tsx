@@ -36,12 +36,19 @@ type ImpostorGameProps = {
   isHost: boolean;
   impostorInfo: ImpostorPrivateInfo | null;
   impostorGame: ImpostorGameUpdate | null;
+  hasVoted: boolean;
   startingImpostorVoting: boolean;
   startVotingError: string;
   submittingVote: boolean;
   voteError: string;
+  restartingGame: boolean;
+  restartGameError: string;
+  returningToLobby: boolean;
+  returnToLobbyError: string;
   startImpostorVoting: () => void;
   submitImpostorVote: (targetPlayerId: string) => void;
+  restartGame: () => void;
+  returnToLobby: () => void;
 };
 
 export default function ImpostorGame({
@@ -50,19 +57,24 @@ export default function ImpostorGame({
   isHost,
   impostorInfo,
   impostorGame,
+  hasVoted,
   startingImpostorVoting,
   startVotingError,
   submittingVote,
   voteError,
+  restartingGame,
+  restartGameError,
+  returningToLobby,
+  returnToLobbyError,
   startImpostorVoting,
   submitImpostorVote,
+  restartGame,
+  returnToLobby,
 }: ImpostorGameProps) {
   const [selectedVote, setSelectedVote] = useState("");
-  const [hasVoted, setHasVoted] = useState(false);
 
   useEffect(() => {
     setSelectedVote("");
-    setHasVoted(false);
   }, [impostorGame?.phase]);
 
   const voteCounts = impostorGame?.voteCounts ?? {};
@@ -347,7 +359,6 @@ export default function ImpostorGame({
                 onClick={() => {
                   if (selectedVote) {
                     submitImpostorVote(selectedVote);
-                    setHasVoted(true);
                   }
                 }}
                 disabled={!selectedVote || submittingVote}
@@ -361,28 +372,26 @@ export default function ImpostorGame({
       ) : (
         <div className="mx-auto mt-8 max-w-2xl rounded-3xl border border-white/10 bg-surface p-8">
           {isTie ? (
-            <>
-              <div className="text-center">
-                <p className="text-5xl">🤝</p>
-                <p className="mt-5 text-sm font-semibold uppercase tracking-wider text-muted">
-                  Final results
-                </p>
-                <h2 className="mt-2 text-3xl font-bold">
-                  It's a tie!
-                </h2>
-                <p className="mt-3 text-muted">
-                  Nobody has won yet. The tied players are{" "}
-                  {tiedPlayerIds
-                    .map(
-                      (id) =>
-                        room.players.find((player) => player.id === id)
-                          ?.nickname || "Unknown"
-                    )
-                    .join(", ")}
-                  .
-                </p>
-              </div>
-            </>
+            <div className="text-center">
+              <p className="text-5xl">🤝</p>
+              <p className="mt-5 text-sm font-semibold uppercase tracking-wider text-muted">
+                Final results
+              </p>
+              <h2 className="mt-2 text-3xl font-bold">
+                It's a tie!
+              </h2>
+              <p className="mt-3 text-muted">
+                Nobody has won yet. The tied players are{" "}
+                {tiedPlayerIds
+                  .map(
+                    (id) =>
+                      room.players.find((player) => player.id === id)
+                        ?.nickname || "Unknown"
+                  )
+                  .join(", ")}
+                .
+              </p>
+            </div>
           ) : (
             <div className="text-center">
               <p className="text-6xl">{didWin ? "🏆" : "💔"}</p>
@@ -452,6 +461,55 @@ export default function ImpostorGame({
                   {totalVotes} votes cast
                 </p>
               </>
+            )}
+          </div>
+
+          <div className="mt-8 border-t border-white/10 pt-6">
+            {isHost ? (
+              <>
+                <h3 className="text-center text-xl font-bold">
+                  What's next?
+                </h3>
+                <p className="mt-2 text-center text-sm text-muted">
+                  Start another round or return to the lobby to choose a different game.
+                </p>
+
+                <button
+                  type="button"
+                  onClick={restartGame}
+                  disabled={restartingGame || returningToLobby}
+                  className="mt-6 w-full rounded-xl bg-accent px-5 py-3 font-semibold text-background transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {restartingGame ? "Starting new round..." : "Play Again"}
+                </button>
+
+                {restartGameError && (
+                  <p className="mt-3 text-center text-sm text-red-400">
+                    {restartGameError}
+                  </p>
+                )}
+
+                <button
+                  type="button"
+                  onClick={returnToLobby}
+                  disabled={restartingGame || returningToLobby}
+                  className="mt-3 w-full rounded-xl border border-white/15 bg-background px-5 py-3 font-semibold transition hover:border-accent/50 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {returningToLobby
+                    ? "Returning to lobby..."
+                    : "Choose Another Game"}
+                </button>
+
+                {returnToLobbyError && (
+                  <p className="mt-3 text-center text-sm text-red-400">
+                    {returnToLobbyError}
+                  </p>
+                )}
+              </>
+            ) : (
+              <p className="rounded-xl bg-background p-5 text-center text-sm text-muted">
+                Waiting for the host to choose what happens next...
+              </p>
             )}
           </div>
         </div>
