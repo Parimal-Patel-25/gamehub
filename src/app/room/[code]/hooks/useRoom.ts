@@ -57,10 +57,7 @@ export function useRoom(code: string) {
     const savedRoomCode = sessionStorage.getItem("gamebase-room-code");
 
     if (!savedPlayerId || savedRoomCode !== code) {
-      setError(
-        "Your room session could not be found. Please create or join a room again."
-      );
-      setLoading(false);
+      router.replace(`/join?code=${code}`);
       return;
     }
 

@@ -1,18 +1,32 @@
 
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { socket } from "../lib/socket";
 
 export default function JoinRoomPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
 
   const [nickname, setNickname] = useState("");
   const [roomCode, setRoomCode] = useState("");
   const [error, setError] = useState("");
   const [isJoining, setIsJoining] = useState(false);
+
+  useEffect(() => {
+    const invitedCode = searchParams.get("code");
+
+    if (invitedCode) {
+      setRoomCode(
+        invitedCode
+          .toUpperCase()
+          .replace(/[^A-Z0-9]/g, "")
+          .slice(0, 6)
+      );
+    }
+  }, [searchParams]);
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -153,7 +167,7 @@ export default function JoinRoomPage() {
             />
 
             <p className="mt-2 text-xs text-muted">
-              Ask the room host for their six-character code.
+              Your room code was filled in automatically if you opened an invite link.
             </p>
           </div>
 
