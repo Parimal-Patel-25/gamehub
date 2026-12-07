@@ -100,7 +100,6 @@ function createDeck(): WildRushCard[] {
       "chaos",
       "reverse",
       "draw-two",
-      "counter",
     ];
 
     for (const type of actions) {
@@ -113,6 +112,15 @@ function createDeck(): WildRushCard[] {
         });
       }
     }
+  }
+
+  for (let copy = 0; copy < 8; copy++) {
+    deck.push({
+      id: `card-${id++}`,
+      color: null,
+      type: "counter",
+      value: null,
+    });
   }
 
   for (let copy = 0; copy < 8; copy++) {
@@ -221,13 +229,7 @@ function hasPlayableCard(
   hand: WildRushCard[],
   game: WildRushGameState
 ): boolean {
-  return hand.some((card) => {
-    if (card.type === "counter") {
-      return hand.length === 1 && card.color === game.activeColor;
-    }
-
-    return isMatchingCard(card, game);
-  });
+  return hand.some((card) => isMatchingCard(card, game));
 }
 
 function updateActiveCard(
@@ -266,12 +268,100 @@ function findPlayerIndex(
   return game.playerIds.indexOf(playerId);
 }
 
+function hasCounter(hand: WildRushCard[]): boolean {
+  return hand.some((card) => card.type === "counter");
+}
+
+function hasDrawTwo(hand: WildRushCard[]): boolean {
+  return hand.some((card) => card.type === "draw-two");
+}
+
+function resolveAcceptedSkip(game: WildRushGameState): void {
+  clearPendingAction(game);
+  advanceTurn(game);
+}
+
+function resolveAcceptedSwap(game: WildRushGameState): void {
+  const sourceId = game.pendingSourceId;
+  const targetId = game.pendingTargetId;
+
+  if (
+    !sourceId ||
+    !targetId ||
+    !game.hands[sourceId] ||
+    !game.hands[targetId]
+  ) {
+    return;
+  }
+
+  const sourceIndex = findPlayerIndex(game, sourceId);
+  const sourceHand = game.hands[sourceId];
+
+  game.hands[sourceId] = game.hands[targetId];
+  game.hands[targetId] = sourceHand;
+
+  clearPendingAction(game);
+
+  game.currentPlayerIndex = sourceIndex;
+  advanceTurn(game);
+}
+
+function resolveAcceptedDrawPenalty(game: WildRushGameState): void {
+  const targetId = game.pendingTargetId;
+
+  if (!targetId || !game.hands[targetId]) {
+    return;
+  }
+
+  const penalty = game.pendingDraw;
+
+  drawCards(game, targetId, penalty);
+  clearPendingAction(game);
+  advanceTurn(game);
+}
+
+function resolveAutomaticResponse(game: WildRushGameState): void {
+  if (game.status !== "playing" || !game.pendingTargetId) {
+    return;
+  }
+
+  const targetHand = game.hands[game.pendingTargetId];
+
+  if (!targetHand) return;
+
+  if (game.pendingAction === "skip") {
+    if (!hasCounter(targetHand)) {
+      resolveAcceptedSkip(game);
+    }
+
+    return;
+  }
+
+  if (game.pendingAction === "swap") {
+    if (!hasCounter(targetHand)) {
+      resolveAcceptedSwap(game);
+    }
+
+    return;
+  }
+
+  if (game.pendingDraw > 0) {
+    if (!hasCounter(targetHand) && !hasDrawTwo(targetHand)) {
+      resolveAcceptedDrawPenalty(game);
+    }
+  }
+}
+
+
 function playDefensiveCounter(
   game: WildRushGameState,
   playerId: string,
   hand: WildRushCard[],
   counterIndex: number
 ): WildRushActionResult {
+  const canceledAction = game.pendingAction;
+  const sourceId = game.pendingSourceId;
+
   const [counter] = hand.splice(counterIndex, 1);
 
   game.discardPile.push(counter);
@@ -282,10 +372,24 @@ function playDefensiveCounter(
   }
 
   clearPendingAction(game);
-  advanceTurn(game);
 
+  // Counter cancels the pending effect.
+  // The active color remains unchanged.
+  game.currentAction = null;
+  game.currentNumber = null;
+
+  if (canceledAction === "swap" && sourceId) {
+    // A canceled Swap does not give the Counter player another turn.
+    // Continue with the player after the original Swap player.
+    game.currentPlayerIndex = findPlayerIndex(game, sourceId);
+    advanceTurn(game);
+  }
+
+  // For Skip and Draw Two, do not advance.
+  // The Counter player gets their normal turn.
   return { success: true, game };
 }
+
 
 export function startWildRushGame(room: Room): WildRushGameState {
   const playerIds = shuffle(room.players.map((player) => player.id));
@@ -423,12 +527,10 @@ export function playWildRushCard(
       };
     }
   } else if (card.type === "counter") {
-    if (hand.length !== 1 || card.color !== game.activeColor) {
-      return {
-        success: false,
-        error: "Counter can only be played normally as your final card when its color matches.",
-      };
-    }
+    return {
+      success: false,
+      error: "Counter can only be played defensively against an eligible action.",
+    };
   } else if (!isMatchingCard(card, game)) {
     return {
       success: false,
@@ -485,10 +587,13 @@ export function playWildRushCard(
   }
 
   // Counter cancels a Draw Two penalty.
-  // Its color does not need to match the active color.
+  // The Counter player keeps the turn and gets to play normally.
   if (card.type === "counter") {
     clearPendingAction(game);
-    advanceTurn(game);
+    game.currentAction = null;
+    game.currentNumber = null;
+
+    // Do not advance: the Counter player keeps the turn.
     return { success: true, game };
   }
 
@@ -518,6 +623,8 @@ export function playWildRushCard(
       game.pendingSourceId = playerId;
       game.pendingTargetId = game.playerIds[targetIndex];
       game.currentPlayerIndex = targetIndex;
+
+      resolveAutomaticResponse(game);
       break;
     }
 
@@ -537,6 +644,8 @@ export function playWildRushCard(
 
       game.pendingTargetId = game.playerIds[targetIndex];
       game.currentPlayerIndex = targetIndex;
+
+      resolveAutomaticResponse(game);
       break;
     }
 
@@ -547,12 +656,12 @@ export function playWildRushCard(
       game.pendingSourceId = playerId;
       game.pendingTargetId = targetId;
       game.currentPlayerIndex = findPlayerIndex(game, targetId);
+
+      resolveAutomaticResponse(game);
       break;
     }
 
     case "chaos": {
-      // Every player passes their hand to the player on their left.
-      // This is independent of the current turn direction.
       const previousHands = game.playerIds.map(
         (id) => game.hands[id]
       );
@@ -599,11 +708,7 @@ export function drawWildRushCard(
       };
     }
 
-    const penalty = game.pendingDraw;
-
-    drawCards(game, playerId, penalty);
-    clearPendingAction(game);
-    advanceTurn(game);
+    resolveAcceptedDrawPenalty(game);
 
     return { success: true, game };
   }
@@ -615,7 +720,6 @@ export function drawWildRushCard(
     };
   }
 
-  // Normal turns draw exactly one card and end immediately.
   drawCards(game, playerId, 1);
   advanceTurn(game);
 
@@ -643,7 +747,7 @@ export function respondWildRushAction(
   if (getCurrentPlayer(game) !== playerId) {
     return {
       success: false,
-      error: "It is not your response turn.",
+      error: "You are not on your response turn.",
     };
   }
 
@@ -661,10 +765,7 @@ export function respondWildRushAction(
       };
     }
 
-    const pendingAction = game.pendingAction;
-    const sourceId = game.pendingSourceId;
-
-    if (pendingAction === "swap" && !sourceId) {
+    if (game.pendingAction === "swap" && !game.pendingSourceId) {
       return {
         success: false,
         error: "The Swap action is missing its source player.",
@@ -679,48 +780,25 @@ export function respondWildRushAction(
     );
   }
 
-  // Accepting a Draw Two penalty.
   if (game.pendingDraw > 0) {
-    const penalty = game.pendingDraw;
-
-    drawCards(game, playerId, penalty);
-    clearPendingAction(game);
-    advanceTurn(game);
-
+    resolveAcceptedDrawPenalty(game);
     return { success: true, game };
   }
 
-  // Accepting a Skip means the targeted player loses their turn.
   if (game.pendingAction === "skip") {
-    clearPendingAction(game);
-    advanceTurn(game);
-
+    resolveAcceptedSkip(game);
     return { success: true, game };
   }
 
-  // Accepting a Swap exchanges the complete remaining hands.
   if (game.pendingAction === "swap") {
-    const sourceId = game.pendingSourceId;
-
-    if (!sourceId || !game.hands[sourceId]) {
+    if (!game.pendingSourceId) {
       return {
         success: false,
         error: "The Swap action is missing its source player.",
       };
     }
 
-    const sourceIndex = findPlayerIndex(game, sourceId);
-    const sourceHand = game.hands[sourceId];
-
-    game.hands[sourceId] = game.hands[playerId];
-    game.hands[playerId] = sourceHand;
-
-    clearPendingAction(game);
-
-    // The player who played Swap ends their turn.
-    game.currentPlayerIndex = sourceIndex;
-    advanceTurn(game);
-
+    resolveAcceptedSwap(game);
     return { success: true, game };
   }
 
