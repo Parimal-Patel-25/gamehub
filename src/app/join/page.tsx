@@ -1,12 +1,12 @@
 
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { socket } from "../lib/socket";
 
-export default function JoinRoomPage() {
+function JoinRoomForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -194,5 +194,19 @@ export default function JoinRoomPage() {
         </p>
       </div>
     </main>
+  );
+}
+
+export default function JoinRoomPage() {
+  return (
+    <Suspense
+      fallback={
+        <main className="flex min-h-screen items-center justify-center bg-background text-foreground">
+          <p className="text-muted">Loading...</p>
+        </main>
+      }
+    >
+      <JoinRoomForm />
+    </Suspense>
   );
 }
