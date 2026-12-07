@@ -1,9 +1,9 @@
-
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { socket } from "../../../lib/socket";
 import { games } from "../../../lib/games";
 import { useImpostorGame } from "./useImpostorGame";
+import { useWildRushGame } from "./useWildRushGame";
 import type { Player } from "../types/games";
 
 type Room = {
@@ -60,6 +60,7 @@ export function useRoom(code: string) {
   const isHost = room?.hostId === playerId;
 
   const impostorGameState = useImpostorGame(isHost);
+  const wildRushGameState = useWildRushGame();
 
   useEffect(() => {
     const savedPlayerId = localStorage.getItem("gamebase-player-id");
@@ -390,6 +391,7 @@ export function useRoom(code: string) {
     everyoneReady,
     enoughPlayers,
     ...impostorGameState,
+    ...wildRushGameState,
     copyInviteLink,
     leaveRoom,
     toggleReady,

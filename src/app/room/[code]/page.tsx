@@ -10,6 +10,7 @@ import PlayerList from "./components/PlayerList";
 import RoomActions from "./components/RoomActions";
 import RoomHeader from "./components/RoomHeader";
 import ImpostorGame from "./components/games/ImpostorGame";
+import WildRushGame from "./components/games/WildRushGame";
 
 export default function RoomLobbyPage() {
   const params = useParams<{ code: string }>();
@@ -51,6 +52,14 @@ export default function RoomLobbyPage() {
     returnToLobby,
     startImpostorVoting,
     submitImpostorVote,
+    wildRushGame,
+    wildRushHand,
+    wildRushPlayerState,
+    wildRushError,
+    wildRushActionPending,
+    playWildRushCard,
+    drawWildRushCard,
+    respondToWildRushAction,
   } = useRoom(code);
 
   if (loading) {
@@ -82,6 +91,7 @@ export default function RoomLobbyPage() {
   }
 
   const isImpostorGame = room.selectedGameId === "impostor";
+  const isWildRushGame = room.selectedGameId === "wild-rush";
 
   return (
     <main className="min-h-screen bg-background px-6 py-8 text-foreground">
@@ -115,6 +125,26 @@ export default function RoomLobbyPage() {
               returnToLobbyError={returnToLobbyError}
               startImpostorVoting={startImpostorVoting}
               submitImpostorVote={submitImpostorVote}
+              restartGame={restartGame}
+              returnToLobby={returnToLobby}
+            />
+          ) : isWildRushGame ? (
+            <WildRushGame
+              room={room}
+              playerId={playerId}
+              game={wildRushGame}
+              hand={wildRushHand}
+              playerState={wildRushPlayerState}
+              error={wildRushError}
+              actionPending={wildRushActionPending}
+              playCard={playWildRushCard}
+              drawCard={drawWildRushCard}
+              respond={respondToWildRushAction}
+              isHost={isHost}
+              restartingGame={restartingGame}
+              restartGameError={restartGameError}
+              returningToLobby={returningToLobby}
+              returnToLobbyError={returnToLobbyError}
               restartGame={restartGame}
               returnToLobby={returnToLobby}
             />

@@ -63,4 +63,15 @@ export const games: Game[] = [
     ],
     status: "available",
   },
+  {
+    id: "wild-rush",
+    name: "Wild Rush",
+    description:
+      "A fast-paced multiplayer card game. Match colors and numbers, unleash powerful action cards, and be the first to empty your hand.",
+    category: "Card Game",
+    minPlayers: 3,
+    maxPlayers: 8,
+    modes: [],
+    status: "available",
+  },
 ];
