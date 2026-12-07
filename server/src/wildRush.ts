@@ -202,9 +202,7 @@ function isMatchingCard(
   card: WildRushCard,
   game: WildRushGameState
 ): boolean {
-  if (card.type === "wild") return true;
-
-  if (card.type === "counter") return false;
+  if (card.type === "wild" || card.type === "counter") return true;
 
   if (card.color === game.activeColor) return true;
 
@@ -352,7 +350,6 @@ function resolveAutomaticResponse(game: WildRushGameState): void {
   }
 }
 
-
 function playDefensiveCounter(
   game: WildRushGameState,
   playerId: string,
@@ -385,11 +382,9 @@ function playDefensiveCounter(
     advanceTurn(game);
   }
 
-  // For Skip and Draw Two, do not advance.
-  // The Counter player gets their normal turn.
+  // For Skip and Draw Two, the Counter player gets their normal turn.
   return { success: true, game };
 }
-
 
 export function startWildRushGame(room: Room): WildRushGameState {
   const playerIds = shuffle(room.players.map((player) => player.id));
@@ -526,11 +521,6 @@ export function playWildRushCard(
         error: "You must stack a Draw Two, play Counter, or accept the penalty.",
       };
     }
-  } else if (card.type === "counter") {
-    return {
-      success: false,
-      error: "Counter can only be played defensively against an eligible action.",
-    };
   } else if (!isMatchingCard(card, game)) {
     return {
       success: false,
@@ -586,14 +576,25 @@ export function playWildRushCard(
     return { success: true, game };
   }
 
-  // Counter cancels a Draw Two penalty.
-  // The Counter player keeps the turn and gets to play normally.
+  // Counter is a normal discard card as well as a defensive card.
+  // When played normally, it preserves the active color and
+  // does not skip, reverse, or otherwise affect the next turn.
   if (card.type === "counter") {
-    clearPendingAction(game);
-    game.currentAction = null;
-    game.currentNumber = null;
+    if (game.pendingDraw > 0) {
+      // Defensive Counter cancels the accumulated Draw Two penalty.
+      clearPendingAction(game);
+      game.currentAction = null;
+      game.currentNumber = null;
 
-    // Do not advance: the Counter player keeps the turn.
+      // Counter player keeps the turn.
+      return { success: true, game };
+    }
+
+    // Normal discard: preserve active color and pass the turn.
+    game.currentNumber = null;
+    game.currentAction = null;
+    advanceTurn(game);
+
     return { success: true, game };
   }
 
