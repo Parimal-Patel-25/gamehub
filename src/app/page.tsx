@@ -44,6 +44,13 @@ const gameArtwork: Record<
     detail: "CARD GAME",
     decoration: "bg-[#A8C5A9]/10",
   },
+  "draw-guess": {
+    icon: "🎨",
+    background: "from-[#514052] via-[#382D3D] to-[#252129]",
+    accent: "#D0B49A",
+    detail: "DRAWING GAME",
+    decoration: "bg-[#C7A98B]/10",
+  },
 };
 
 const nicknameStorageKey = "gamebase-session-nickname";

@@ -79,4 +79,29 @@ export const games: Game[] = [
     status: "available",
     image: "/images/games/wild-rush.webp",
   },
+  {
+    id: "draw-guess",
+    name: "Draw & Guess",
+    description:
+      "Draw secret words, interpret your friends' sketches, and see how each drawing changes along the way.",
+    category: "Drawing Game",
+    minPlayers: 3,
+    maxPlayers: 8,
+    modes: [
+      {
+        id: "classic",
+        name: "Classic Draw & Guess",
+        description:
+          "Take turns drawing while everyone else guesses. First correct guess earns a point.",
+      },
+      {
+        id: "draw-pass",
+        name: "Draw & Pass",
+        description:
+          "Pass drawings and guesses around the group. Requires 4, 6, or 8 players.",
+      },
+    ],
+    status: "available",
+    image: "/images/games/draw-guess.webp",
+  },
 ];

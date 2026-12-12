@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useEffect, useRef } from "react";
@@ -7,8 +8,11 @@ import { socket } from "../../lib/socket";
 import { useRoom } from "./hooks/useRoom";
 import { useTriviaBlitzGame } from "./hooks/useTriviaBlitzGame";
 import { useWordTrapGame } from "./hooks/useWordTrapGame";
+import { useDrawGuessSettings } from "./hooks/useDrawGuessSettings";
+import { useDrawGuessGame } from "./hooks/useDrawGuessGame";
 import GameSelection from "./components/GameSelection";
 import TriviaSettings from "./components/TriviaSettings";
+import DrawGuessSettings from "./components/games/DrawGuessSettings";
 import PlayerList from "./components/PlayerList";
 import RoomActions from "./components/RoomActions";
 import RoomHeader from "./components/RoomHeader";
@@ -16,6 +20,7 @@ import ImpostorGame from "./components/games/ImpostorGame";
 import TriviaBlitzGame from "./components/games/TriviaBlitzGame";
 import WildRushGame from "./components/games/WildRushGame";
 import WordTrapGame from "./components/games/WordTrapGame";
+import DrawGuessGame from "./components/games/DrawGuessGame";
 
 export default function RoomLobbyPage() {
   const params = useParams<{ code: string }>();
@@ -91,6 +96,28 @@ export default function RoomLobbyPage() {
     submitGuess,
   } = useWordTrapGame(playerId);
 
+  const {
+    drawGuessSettings,
+    updatingDrawGuessSettings,
+    drawGuessSettingsError,
+    updateDrawGuessSettings,
+  } = useDrawGuessSettings(isHost);
+
+  const {
+    game: drawGuessGame,
+    privateState: drawGuessPrivateState,
+    guess: drawGuessInput,
+    setGuess: setDrawGuessInput,
+    submitting: submittingDrawGuess,
+    error: drawGuessError,
+    hasSubmitted: hasSubmittedDrawGuess,
+    updateDrawing,
+    submitDrawing,
+    submitGuess: submitDrawGuess,
+    submitClassicGuess,
+    voteForArtist,
+  } = useDrawGuessGame();
+
   useEffect(() => {
     if (initialSelectionAttempted.current || !room) return;
 
@@ -143,6 +170,7 @@ export default function RoomLobbyPage() {
   const isTriviaBlitzGame = room.selectedGameId === "trivia-blitz";
   const isWildRushGame = room.selectedGameId === "wild-rush";
   const isWordTrapGame = room.selectedGameId === "word-trap";
+  const isDrawGuessGame = room.selectedGameId === "draw-guess";
 
   return (
     <main className="min-h-screen bg-background px-6 py-8 text-foreground">
@@ -232,6 +260,30 @@ export default function RoomLobbyPage() {
               returnToLobbyError={returnToLobbyError}
               returnToLobby={returnToLobby}
             />
+          ) : isDrawGuessGame ? (
+            <DrawGuessGame
+              room={room}
+              playerId={playerId}
+              game={drawGuessGame}
+              privateState={drawGuessPrivateState}
+              guess={drawGuessInput}
+              setGuess={setDrawGuessInput}
+              submitting={submittingDrawGuess}
+              error={drawGuessError}
+              hasSubmitted={hasSubmittedDrawGuess}
+              updateDrawing={updateDrawing}
+              submitDrawing={submitDrawing}
+              submitGuess={submitDrawGuess}
+              submitClassicGuess={submitClassicGuess}
+              voteForArtist={voteForArtist}
+              isHost={isHost}
+              restartingGame={restartingGame}
+              restartGameError={restartGameError}
+              returningToLobby={returningToLobby}
+              returnToLobbyError={returnToLobbyError}
+              restartGame={restartGame}
+              returnToLobby={returnToLobby}
+            />
           ) : (
             <section className="mt-16 text-center">
               <h1 className="text-3xl font-bold">
@@ -264,6 +316,18 @@ export default function RoomLobbyPage() {
                 updating={updatingTriviaSettings}
                 error={triviaSettingsError}
                 onSave={updateTriviaSettings}
+              />
+            )}
+
+            {room.selectedGameId === "draw-guess" && (
+              <DrawGuessSettings
+                settings={drawGuessSettings}
+                isHost={isHost}
+                hasStarted={room.hasStarted}
+                playerCount={room.players.length}
+                updating={updatingDrawGuessSettings}
+                error={drawGuessSettingsError}
+                onSave={updateDrawGuessSettings}
               />
             )}
 

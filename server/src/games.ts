@@ -25,4 +25,10 @@ export const games: Record<string, GameInfo> = {
     minPlayers: 3,
     maxPlayers: 8,
   },
+  "draw-guess": {
+    id: "draw-guess",
+    name: "Draw & Guess",
+    minPlayers: 3,
+    maxPlayers: 8,
+  },
 };
