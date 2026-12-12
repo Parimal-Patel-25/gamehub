@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useEffect, useRef } from "react";
@@ -7,6 +6,7 @@ import Link from "next/link";
 import { socket } from "../../lib/socket";
 import { useRoom } from "./hooks/useRoom";
 import { useTriviaBlitzGame } from "./hooks/useTriviaBlitzGame";
+import { useWordTrapGame } from "./hooks/useWordTrapGame";
 import GameSelection from "./components/GameSelection";
 import TriviaSettings from "./components/TriviaSettings";
 import PlayerList from "./components/PlayerList";
@@ -15,6 +15,7 @@ import RoomHeader from "./components/RoomHeader";
 import ImpostorGame from "./components/games/ImpostorGame";
 import TriviaBlitzGame from "./components/games/TriviaBlitzGame";
 import WildRushGame from "./components/games/WildRushGame";
+import WordTrapGame from "./components/games/WordTrapGame";
 
 export default function RoomLobbyPage() {
   const params = useParams<{ code: string }>();
@@ -79,6 +80,17 @@ export default function RoomLobbyPage() {
     submitTriviaAnswer,
   } = useTriviaBlitzGame();
 
+  const {
+    wordTrapGame,
+    privateState: wordTrapPrivateState,
+    guess: wordTrapGuess,
+    setGuess: setWordTrapGuess,
+    submittingGuess,
+    guessError,
+    hasGuessed,
+    submitGuess,
+  } = useWordTrapGame(playerId);
+
   useEffect(() => {
     if (initialSelectionAttempted.current || !room) return;
 
@@ -89,15 +101,11 @@ export default function RoomLobbyPage() {
 
     initialSelectionAttempted.current = true;
 
-    // Only apply the pending selection in a new room
-    // belonging to the player who created it.
     if (!isHost || room.hasStarted || room.selectedGameId) {
       sessionStorage.removeItem(storageKey);
       return;
     }
 
-    // Clear the pending selection before attempting it
-    // to prevent accidental repeated selections.
     sessionStorage.removeItem(storageKey);
 
     selectGame(pendingGameId);
@@ -134,6 +142,7 @@ export default function RoomLobbyPage() {
   const isImpostorGame = room.selectedGameId === "impostor";
   const isTriviaBlitzGame = room.selectedGameId === "trivia-blitz";
   const isWildRushGame = room.selectedGameId === "wild-rush";
+  const isWordTrapGame = room.selectedGameId === "word-trap";
 
   return (
     <main className="min-h-screen bg-background px-6 py-8 text-foreground">
@@ -204,6 +213,23 @@ export default function RoomLobbyPage() {
               returningToLobby={returningToLobby}
               returnToLobbyError={returnToLobbyError}
               restartGame={restartGame}
+              returnToLobby={returnToLobby}
+            />
+          ) : isWordTrapGame ? (
+            <WordTrapGame
+              room={room}
+              playerId={playerId}
+              wordTrapGame={wordTrapGame}
+              privateState={wordTrapPrivateState}
+              guess={wordTrapGuess}
+              setGuess={setWordTrapGuess}
+              submittingGuess={submittingGuess}
+              guessError={guessError}
+              hasGuessed={hasGuessed}
+              submitGuess={submitGuess}
+              isHost={isHost}
+              returningToLobby={returningToLobby}
+              returnToLobbyError={returnToLobbyError}
               returnToLobby={returnToLobby}
             />
           ) : (
