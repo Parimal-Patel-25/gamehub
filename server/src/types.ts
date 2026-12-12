@@ -15,6 +15,26 @@ export type GameInfo = {
   maxPlayers: number;
 };
 
+export type TriviaCategoryMode = "random" | "selected";
+
+export type TriviaDifficulty =
+  | "easy"
+  | "medium"
+  | "hard"
+  | "random";
+
+export type TriviaBlitzSettings = {
+  categoryMode: TriviaCategoryMode;
+  categoryId: number | null;
+  difficulty: TriviaDifficulty;
+};
+
+export type UpdateTriviaSettingsPayload = {
+  categoryMode: TriviaCategoryMode;
+  categoryId: number | null;
+  difficulty: TriviaDifficulty;
+};
+
 export type Room = {
   code: string;
   hostId: string;
@@ -24,6 +44,7 @@ export type Room = {
   createdAt: number;
   hasStarted: boolean;
   selectedGameId: string | null;
+  triviaBlitzSettings: TriviaBlitzSettings;
 };
 
 export type CreateRoomPayload = {

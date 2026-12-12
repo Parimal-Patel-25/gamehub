@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { socket } from "../../../lib/socket";
@@ -5,6 +6,12 @@ import { games } from "../../../lib/games";
 import { useImpostorGame } from "./useImpostorGame";
 import { useWildRushGame } from "./useWildRushGame";
 import type { Player } from "../types/games";
+
+type TriviaBlitzSettings = {
+  categoryMode: "random" | "selected";
+  categoryId: number | null;
+  difficulty: "easy" | "medium" | "hard" | "random";
+};
 
 type Room = {
   code: string;
@@ -15,6 +22,7 @@ type Room = {
   createdAt: number;
   hasStarted: boolean;
   selectedGameId: string | null;
+  triviaBlitzSettings: TriviaBlitzSettings;
 };
 
 type RoomResponse =
@@ -37,6 +45,10 @@ type GameFlowResponse =
   | { success: true; room: Room }
   | { success: false; error: string };
 
+type TriviaSettingsResponse =
+  | { success: true }
+  | { success: false; error: string };
+
 export function useRoom(code: string) {
   const router = useRouter();
 
@@ -56,6 +68,10 @@ export function useRoom(code: string) {
   const [restartGameError, setRestartGameError] = useState("");
   const [returningToLobby, setReturningToLobby] = useState(false);
   const [returnToLobbyError, setReturnToLobbyError] = useState("");
+
+  const [updatingTriviaSettings, setUpdatingTriviaSettings] =
+    useState(false);
+  const [triviaSettingsError, setTriviaSettingsError] = useState("");
 
   const isHost = room?.hostId === playerId;
 
@@ -84,6 +100,8 @@ export function useRoom(code: string) {
           setSelectGameError("");
           setRestartingGame(false);
           setRestartGameError("");
+          setUpdatingTriviaSettings(false);
+          setTriviaSettingsError("");
         } else {
           setReturningToLobby(false);
           setReturnToLobbyError("");
@@ -265,6 +283,41 @@ export function useRoom(code: string) {
     );
   }
 
+  function updateTriviaSettings(settings: TriviaBlitzSettings) {
+    if (
+      !socket.connected ||
+      !isHost ||
+      !room ||
+      room.hasStarted ||
+      room.selectedGameId !== "trivia-blitz" ||
+      updatingTriviaSettings
+    ) {
+      return;
+    }
+
+    setTriviaSettingsError("");
+    setUpdatingTriviaSettings(true);
+
+    socket.timeout(5000).emit(
+      "update-trivia-settings",
+      settings,
+      (timeoutError: Error | null, response?: TriviaSettingsResponse) => {
+        setUpdatingTriviaSettings(false);
+
+        if (timeoutError || !response) {
+          setTriviaSettingsError(
+            "The server did not respond. Please try again."
+          );
+          return;
+        }
+
+        if (!response.success) {
+          setTriviaSettingsError(response.error);
+        }
+      }
+    );
+  }
+
   function startGame() {
     if (
       !socket.connected ||
@@ -281,7 +334,7 @@ export function useRoom(code: string) {
     setStartError("");
     setStarting(true);
 
-    socket.timeout(5000).emit(
+    socket.timeout(65_000).emit(
       "start-game",
       (timeoutError: Error | null, response?: StartGameResponse) => {
         setStarting(false);
@@ -385,6 +438,8 @@ export function useRoom(code: string) {
     restartGameError,
     returningToLobby,
     returnToLobbyError,
+    updatingTriviaSettings,
+    triviaSettingsError,
     isHost,
     currentPlayer,
     selectedGame,
@@ -396,6 +451,7 @@ export function useRoom(code: string) {
     leaveRoom,
     toggleReady,
     selectGame,
+    updateTriviaSettings,
     startGame,
     restartGame,
     returnToLobby,

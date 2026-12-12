@@ -1,10 +1,13 @@
-
 import type { Server } from "socket.io";
 import type { Room } from "./types";
 
 export const rooms = new Map<string, Room>();
 
 export const disconnectTimers = new Map<string, NodeJS.Timeout>();
+
+// Rooms in this set are currently preparing to start a game.
+// Shared by roomHandlers and gameHandlers.
+export const startingRooms = new Set<string>();
 
 export const RECONNECT_WINDOW = 300_000;
 
@@ -47,6 +50,7 @@ export function removePlayer(
 
   if (room.players.length === 0) {
     rooms.delete(room.code);
+    startingRooms.delete(room.code);
     console.log(`Room closed: ${room.code}`);
     return;
   }

@@ -6,11 +6,14 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import { socket } from "../../lib/socket";
 import { useRoom } from "./hooks/useRoom";
+import { useTriviaBlitzGame } from "./hooks/useTriviaBlitzGame";
 import GameSelection from "./components/GameSelection";
+import TriviaSettings from "./components/TriviaSettings";
 import PlayerList from "./components/PlayerList";
 import RoomActions from "./components/RoomActions";
 import RoomHeader from "./components/RoomHeader";
 import ImpostorGame from "./components/games/ImpostorGame";
+import TriviaBlitzGame from "./components/games/TriviaBlitzGame";
 import WildRushGame from "./components/games/WildRushGame";
 
 export default function RoomLobbyPage() {
@@ -63,7 +66,18 @@ export default function RoomLobbyPage() {
     playWildRushCard,
     drawWildRushCard,
     respondToWildRushAction,
+    updatingTriviaSettings,
+    triviaSettingsError,
+    updateTriviaSettings,
   } = useRoom(code);
+
+  const {
+    triviaGame,
+    triviaPlayerState,
+    submittingAnswer,
+    answerError,
+    submitTriviaAnswer,
+  } = useTriviaBlitzGame();
 
   useEffect(() => {
     if (initialSelectionAttempted.current || !room) return;
@@ -118,6 +132,7 @@ export default function RoomLobbyPage() {
   }
 
   const isImpostorGame = room.selectedGameId === "impostor";
+  const isTriviaBlitzGame = room.selectedGameId === "trivia-blitz";
   const isWildRushGame = room.selectedGameId === "wild-rush";
 
   return (
@@ -152,6 +167,22 @@ export default function RoomLobbyPage() {
               returnToLobbyError={returnToLobbyError}
               startImpostorVoting={startImpostorVoting}
               submitImpostorVote={submitImpostorVote}
+              restartGame={restartGame}
+              returnToLobby={returnToLobby}
+            />
+          ) : isTriviaBlitzGame ? (
+            <TriviaBlitzGame
+              room={room}
+              isHost={isHost}
+              triviaGame={triviaGame}
+              triviaPlayerState={triviaPlayerState}
+              submittingAnswer={submittingAnswer}
+              answerError={answerError}
+              restartingGame={restartingGame}
+              restartGameError={restartGameError}
+              returningToLobby={returningToLobby}
+              returnToLobbyError={returnToLobbyError}
+              submitTriviaAnswer={submitTriviaAnswer}
               restartGame={restartGame}
               returnToLobby={returnToLobby}
             />
@@ -198,6 +229,17 @@ export default function RoomLobbyPage() {
               isConnected={socket.connected}
               onSelectGame={selectGame}
             />
+
+            {room.selectedGameId === "trivia-blitz" && (
+              <TriviaSettings
+                settings={room.triviaBlitzSettings}
+                isHost={isHost}
+                hasStarted={room.hasStarted}
+                updating={updatingTriviaSettings}
+                error={triviaSettingsError}
+                onSave={updateTriviaSettings}
+              />
+            )}
 
             <PlayerList
               players={room.players}

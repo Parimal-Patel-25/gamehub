@@ -9,6 +9,7 @@ import {
   createUniqueRoomCode,
   broadcastRoom,
   removePlayer,
+  startingRooms,
 } from "../rooms";
 
 import type {
@@ -19,7 +20,20 @@ import type {
   RoomResponse,
   GetRoomResponse,
   LeaveRoomResponse,
+  UpdateTriviaSettingsPayload,
 } from "../types";
+
+const TRIVIA_CATEGORY_IDS = new Set([
+  9, 10, 11, 12, 14, 15, 16, 17, 18, 19,
+  20, 21, 22, 23, 25, 27, 28, 29, 31,
+]);
+
+const TRIVIA_DIFFICULTIES = new Set([
+  "easy",
+  "medium",
+  "hard",
+  "random",
+]);
 
 export function registerRoomHandlers(io: Server, socket: Socket): void {
   socket.on(
@@ -65,6 +79,11 @@ export function registerRoomHandlers(io: Server, socket: Socket): void {
         createdAt: Date.now(),
         hasStarted: false,
         selectedGameId: null,
+        triviaBlitzSettings: {
+          categoryMode: "random" as const,
+          categoryId: null,
+          difficulty: "random" as const,
+        },
       };
 
       rooms.set(code, room);
@@ -79,6 +98,112 @@ export function registerRoomHandlers(io: Server, socket: Socket): void {
 
       callback({ success: true, room, playerId });
       broadcastRoom(io, room);
+    }
+  );
+
+  socket.on(
+    "update-trivia-settings",
+    (
+      payload: UpdateTriviaSettingsPayload,
+      callback: (response: { success: boolean; error?: string }) => void
+    ) => {
+      const roomCode = socket.data.roomCode as string | undefined;
+      const playerId = socket.data.playerId as string | undefined;
+
+      if (!roomCode || !playerId) {
+        callback({
+          success: false,
+          error: "You are not connected to a room.",
+        });
+        return;
+      }
+
+      const room = rooms.get(roomCode);
+
+      if (!room) {
+        callback({ success: false, error: "Room not found." });
+        return;
+      }
+
+      if (room.hostId !== playerId) {
+        callback({
+          success: false,
+          error: "Only the host can change Trivia Blitz settings.",
+        });
+        return;
+      }
+
+      if (startingRooms.has(roomCode)) {
+        callback({
+          success: false,
+          error: "Trivia Blitz is currently preparing to start.",
+        });
+        return;
+      }
+
+      if (room.hasStarted) {
+        callback({
+          success: false,
+          error: "Trivia Blitz settings are locked after the game starts.",
+        });
+        return;
+      }
+
+      if (room.selectedGameId !== "trivia-blitz") {
+        callback({
+          success: false,
+          error: "Select Trivia Blitz before changing its settings.",
+        });
+        return;
+      }
+
+      const { categoryMode, categoryId, difficulty } = payload;
+
+      if (categoryMode !== "random" && categoryMode !== "selected") {
+        callback({
+          success: false,
+          error: "Invalid trivia category mode.",
+        });
+        return;
+      }
+
+      if (
+        categoryMode === "selected" &&
+        (typeof categoryId !== "number" ||
+          !TRIVIA_CATEGORY_IDS.has(categoryId))
+      ) {
+        callback({
+          success: false,
+          error: "Please select a valid trivia category.",
+        });
+        return;
+      }
+
+      if (categoryMode === "random" && categoryId !== null) {
+        callback({
+          success: false,
+          error: "Random category mode cannot have a selected category.",
+        });
+        return;
+      }
+
+      if (!TRIVIA_DIFFICULTIES.has(difficulty)) {
+        callback({
+          success: false,
+          error: "Please select a valid trivia difficulty.",
+        });
+        return;
+      }
+
+      room.triviaBlitzSettings = {
+        categoryMode,
+        categoryId: categoryMode === "selected" ? categoryId : null,
+        difficulty,
+      };
+
+      broadcastRoom(io, room);
+
+      callback({ success: true });
     }
   );
 

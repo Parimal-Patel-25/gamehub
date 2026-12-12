@@ -2,7 +2,7 @@
 import type { Server, Socket } from "socket.io";
 
 import { games } from "../games";
-import { rooms, broadcastRoom } from "../rooms";
+import { rooms, broadcastRoom, startingRooms } from "../rooms";
 import { gameModules } from "../gameModules";
 
 import type {
@@ -28,6 +28,7 @@ export function registerGameHandlers(io: Server, socket: Socket): void {
     const playerId = socket.data.playerId as string | undefined;
 
     if (!roomCode || !playerId) return;
+    if (startingRooms.has(roomCode)) return;
 
     const room = rooms.get(roomCode);
     if (!room || room.hasStarted) return;
@@ -68,6 +69,14 @@ export function registerGameHandlers(io: Server, socket: Socket): void {
         callback?.({
           success: false,
           error: "Only the host can select a game.",
+        });
+        return;
+      }
+
+      if (startingRooms.has(roomCode)) {
+        callback?.({
+          success: false,
+          error: "The game is currently preparing.",
         });
         return;
       }
@@ -113,7 +122,7 @@ export function registerGameHandlers(io: Server, socket: Socket): void {
 
   socket.on(
     "start-game",
-    (callback: (response: StartGameResponse) => void) => {
+    async (callback: (response: StartGameResponse) => void) => {
       const roomCode = socket.data.roomCode as string | undefined;
       const playerId = socket.data.playerId as string | undefined;
 
@@ -136,6 +145,14 @@ export function registerGameHandlers(io: Server, socket: Socket): void {
         callback({
           success: false,
           error: "Only the host can start the game.",
+        });
+        return;
+      }
+
+      if (startingRooms.has(roomCode)) {
+        callback({
+          success: false,
+          error: "The game is already preparing.",
         });
         return;
       }
@@ -204,9 +221,56 @@ export function registerGameHandlers(io: Server, socket: Socket): void {
         return;
       }
 
-      room.hasStarted = true;
+      startingRooms.add(roomCode);
 
-      gameModule.start(io, room);
+      let failure: string | null = null;
+
+      try {
+        // Prepare the game before officially starting it.
+        if (gameModule.prepare) {
+          await gameModule.prepare(io, room);
+        }
+
+        // Make sure the original room still exists.
+        if (rooms.get(roomCode) !== room) {
+          failure = "The room is no longer available.";
+        } else if (room.hostId !== playerId) {
+          failure = "Only the host can start the game.";
+        } else if (room.hasStarted) {
+          failure = "The game has already started.";
+        } else if (room.selectedGameId !== game.id) {
+          failure = "The selected game has changed. Please try again.";
+        } else if (room.players.length < game.minPlayers) {
+          failure = `${game.name} requires at least ${game.minPlayers} players.`;
+        } else if (room.players.length > game.maxPlayers) {
+          failure = `${game.name} supports a maximum of ${game.maxPlayers} players.`;
+        } else if (
+          !room.players.every(
+            (player) => player.isReady && player.isConnected
+          )
+        ) {
+          failure = "Everyone must be connected and ready before starting.";
+        }
+
+        if (!failure) {
+          room.hasStarted = true;
+          gameModule.start(io, room);
+        }
+      } catch (error) {
+        room.hasStarted = false;
+
+        failure =
+          error instanceof Error
+            ? error.message
+            : "Something went wrong while preparing the game.";
+      } finally {
+        startingRooms.delete(roomCode);
+      }
+
+      if (failure) {
+        callback({ success: false, error: failure });
+        return;
+      }
 
       console.log(`${game.name} started in room ${room.code}`);
 
