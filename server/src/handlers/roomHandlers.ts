@@ -53,6 +53,7 @@ export function registerRoomHandlers(io: Server, socket: Socket): void {
         isHost: true,
         isReady: true,
         isConnected: true,
+        socketId: socket.id,
       };
 
       const room = {
@@ -128,6 +129,7 @@ export function registerRoomHandlers(io: Server, socket: Socket): void {
         isHost: false,
         isReady: false,
         isConnected: true,
+        socketId: socket.id,
       };
 
       room.players.push(player);
@@ -190,6 +192,7 @@ export function registerRoomHandlers(io: Server, socket: Socket): void {
       }
 
       player.isConnected = true;
+      player.socketId = socket.id;
 
       socket.join(code);
       socket.join(playerId);
@@ -282,6 +285,9 @@ export function registerRoomHandlers(io: Server, socket: Socket): void {
 
     const player = room.players.find((item) => item.id === playerId);
     if (!player) return;
+
+    // Ignore disconnects from sockets that are no longer active for this player.
+    if (player.socketId !== socket.id) return;
 
     player.isConnected = false;
 

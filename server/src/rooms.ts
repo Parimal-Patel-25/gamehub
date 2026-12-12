@@ -6,7 +6,7 @@ export const rooms = new Map<string, Room>();
 
 export const disconnectTimers = new Map<string, NodeJS.Timeout>();
 
-export const RECONNECT_WINDOW = 30_000;
+export const RECONNECT_WINDOW = 300_000;
 
 function generateRoomCode(): string {
   const characters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";

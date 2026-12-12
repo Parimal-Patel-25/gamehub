@@ -5,6 +5,7 @@ export type Player = {
   isHost: boolean;
   isReady: boolean;
   isConnected: boolean;
+  socketId: string;
 };
 
 export type GameInfo = {

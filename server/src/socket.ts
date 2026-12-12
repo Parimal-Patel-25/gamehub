@@ -10,5 +10,7 @@ export function createSocketServer(httpServer: HttpServer): Server {
       origin: allowedOrigin,
       methods: ["GET", "POST"],
     },
+    pingInterval: 25_000,
+    pingTimeout: 120_000,
   });
 }
