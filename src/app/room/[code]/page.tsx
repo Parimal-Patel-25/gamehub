@@ -1,6 +1,7 @@
 
 "use client";
 
+import { useEffect, useRef } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { socket } from "../../lib/socket";
@@ -15,6 +16,8 @@ import WildRushGame from "./components/games/WildRushGame";
 export default function RoomLobbyPage() {
   const params = useParams<{ code: string }>();
   const code = params.code.toUpperCase();
+
+  const initialSelectionAttempted = useRef(false);
 
   const {
     room,
@@ -61,6 +64,30 @@ export default function RoomLobbyPage() {
     drawWildRushCard,
     respondToWildRushAction,
   } = useRoom(code);
+
+  useEffect(() => {
+    if (initialSelectionAttempted.current || !room) return;
+
+    const storageKey = "gamebase-selected-game";
+    const pendingGameId = sessionStorage.getItem(storageKey);
+
+    if (!pendingGameId) return;
+
+    initialSelectionAttempted.current = true;
+
+    // Only apply the pending selection in a new room
+    // belonging to the player who created it.
+    if (!isHost || room.hasStarted || room.selectedGameId) {
+      sessionStorage.removeItem(storageKey);
+      return;
+    }
+
+    // Clear the pending selection before attempting it
+    // to prevent accidental repeated selections.
+    sessionStorage.removeItem(storageKey);
+
+    selectGame(pendingGameId);
+  }, [room, isHost, selectGame]);
 
   if (loading) {
     return (
@@ -194,10 +221,6 @@ export default function RoomLobbyPage() {
             />
           </>
         )}
-
-        <p className="mt-8 text-center text-sm text-muted">
-          Your games. Your people. One place.
-        </p>
       </div>
     </main>
   );

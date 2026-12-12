@@ -14,6 +14,7 @@ export type Game = {
   maxPlayers: number;
   modes: GameMode[];
   status: "available" | "coming-soon";
+  image: string;
 };
 
 export const games: Game[] = [
@@ -27,6 +28,7 @@ export const games: Game[] = [
     maxPlayers: 8,
     modes: [],
     status: "available",
+    image: "/images/games/impostor.webp",
   },
   {
     id: "trivia-blitz",
@@ -38,6 +40,7 @@ export const games: Game[] = [
     maxPlayers: 8,
     modes: [],
     status: "available",
+    image: "/images/games/trivia-blitz.webp",
   },
   {
     id: "word-trap",
@@ -62,6 +65,7 @@ export const games: Game[] = [
       },
     ],
     status: "available",
+    image: "/images/games/word-trap.webp",
   },
   {
     id: "wild-rush",
@@ -73,5 +77,6 @@ export const games: Game[] = [
     maxPlayers: 8,
     modes: [],
     status: "available",
+    image: "/images/games/wild-rush.webp",
   },
 ];

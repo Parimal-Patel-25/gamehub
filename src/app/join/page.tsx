@@ -6,6 +6,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { socket } from "../lib/socket";
 
+const nicknameStorageKey = "gamebase-session-nickname";
+
 function JoinRoomForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -16,6 +18,12 @@ function JoinRoomForm() {
   const [isJoining, setIsJoining] = useState(false);
 
   useEffect(() => {
+    const savedNickname = sessionStorage.getItem(nicknameStorageKey);
+
+    if (savedNickname) {
+      setNickname(savedNickname);
+    }
+
     const invitedCode = searchParams.get("code");
 
     if (invitedCode) {
@@ -28,12 +36,27 @@ function JoinRoomForm() {
     }
   }, [searchParams]);
 
+  function handleNicknameChange(value: string) {
+    const nextNickname = value.slice(0, 20);
+
+    setNickname(nextNickname);
+
+    if (nextNickname.trim()) {
+      sessionStorage.setItem(nicknameStorageKey, nextNickname);
+    } else {
+      sessionStorage.removeItem(nicknameStorageKey);
+    }
+  }
+
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
 
     const trimmedNickname = nickname.trim();
-    const normalizedCode = roomCode.trim().toUpperCase();
+    const normalizedCode = roomCode
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, "");
 
     if (!trimmedNickname || !normalizedCode) {
       setError("Please enter your nickname and room code.");
@@ -59,6 +82,7 @@ function JoinRoomForm() {
     }
 
     setIsJoining(true);
+    sessionStorage.setItem(nicknameStorageKey, trimmedNickname);
 
     if (!socket.connected) {
       socket.connect();
@@ -82,17 +106,30 @@ function JoinRoomForm() {
         setIsJoining(false);
 
         if (timeoutError || !response) {
-          setError("Could not connect to the server. Please try again.");
+          setError(
+            "Could not connect to the server. Please try again."
+          );
           return;
         }
 
-        if (!response.success || !response.room || !response.playerId) {
+        if (
+          !response.success ||
+          !response.room ||
+          !response.playerId
+        ) {
           setError(response.error || "Unable to join this room.");
           return;
         }
 
-        localStorage.setItem("gamebase-player-id", response.playerId);
-        localStorage.setItem("gamebase-room-code", response.room.code);
+        localStorage.setItem(
+          "gamebase-player-id",
+          response.playerId
+        );
+
+        localStorage.setItem(
+          "gamebase-room-code",
+          response.room.code
+        );
 
         router.push(`/room/${response.room.code}`);
       }
@@ -100,38 +137,35 @@ function JoinRoomForm() {
   }
 
   return (
-    <main className="min-h-screen bg-background px-6 py-8 text-foreground">
-      <div className="mx-auto max-w-2xl">
+    <main className="min-h-screen bg-[#171719] px-5 py-8 text-[#F4EFE8]">
+      <div className="mx-auto w-full max-w-md">
         <Link
           href="/"
-          className="inline-flex items-center gap-2 text-sm text-muted transition hover:text-foreground"
+          className="inline-block text-2xl font-bold tracking-tight"
         >
-          <span aria-hidden="true">←</span>
-          Back to home
+          <span className="text-[#F4EFE8]">shenani</span>
+          <span className="text-[#C7A98B]">games</span>
         </Link>
 
-        <div className="mt-16">
-          <p className="text-sm font-semibold uppercase tracking-[0.2em] text-accent-secondary">
-            Your friends are waiting
+        <div className="mt-12">
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#C7A98B]">
+            Join room
           </p>
 
-          <h1 className="mt-4 text-4xl font-bold tracking-tight sm:text-5xl">
-            Join a room
+          <h1 className="mt-3 text-3xl font-bold">
+            Enter a room
           </h1>
 
-          <p className="mt-4 max-w-lg text-base leading-7 text-muted">
-            Enter your nickname and the room code your friend shared with you.
+          <p className="mt-2 text-sm text-[#B9B2BB]">
+            Enter your nickname and the six-character room code.
           </p>
         </div>
 
-        <form
-          onSubmit={handleSubmit}
-          className="mt-10 space-y-8 rounded-3xl border border-white/10 bg-surface p-6 sm:p-8"
-        >
+        <form onSubmit={handleSubmit} className="mt-8 space-y-6">
           <div>
             <label
               htmlFor="nickname"
-              className="mb-3 block text-sm font-medium"
+              className="mb-2 block text-sm font-medium"
             >
               Your nickname
             </label>
@@ -140,18 +174,20 @@ function JoinRoomForm() {
               id="nickname"
               type="text"
               value={nickname}
-              onChange={(event) => setNickname(event.target.value)}
-              placeholder="Enter your nickname"
+              onChange={(event) =>
+                handleNicknameChange(event.target.value)
+              }
               maxLength={20}
               required
-              className="w-full rounded-xl border border-white/10 bg-surface-secondary px-4 py-3 text-foreground outline-none transition placeholder:text-muted/60 focus:border-accent"
+              placeholder="Enter your nickname"
+              className="w-full rounded-xl border border-white/10 bg-[#29272D] px-4 py-4 text-base text-[#F4EFE8] outline-none transition placeholder:text-[#817B84] focus:border-[#9675A8]"
             />
           </div>
 
           <div>
             <label
               htmlFor="roomCode"
-              className="mb-3 block text-sm font-medium"
+              className="mb-2 block text-sm font-medium"
             >
               Room code
             </label>
@@ -168,38 +204,39 @@ function JoinRoomForm() {
                     .slice(0, 6)
                 )
               }
-              placeholder="e.g. A7K9PX"
               maxLength={6}
               required
-              className="w-full rounded-xl border border-white/10 bg-surface-secondary px-4 py-3 font-mono text-lg tracking-[0.2em] text-foreground uppercase outline-none transition placeholder:text-muted/60 focus:border-accent"
+              placeholder="Enter 6-character code"
+              autoComplete="off"
+              className="w-full rounded-xl border border-white/10 bg-[#29272D] px-4 py-4 text-center font-mono text-xl font-bold tracking-[0.3em] text-[#F4EFE8] outline-none transition placeholder:font-sans placeholder:text-sm placeholder:font-normal placeholder:tracking-normal placeholder:text-[#817B84] focus:border-[#9675A8]"
             />
 
-            <p className="mt-2 text-xs text-muted">
-              Your room code was filled in automatically if you opened an invite link.
+            <p className="mt-2 text-xs text-[#B9B2BB]">
+              Room codes are not case-sensitive.
             </p>
           </div>
 
           {error && (
-            <div
-              role="alert"
-              className="rounded-xl border border-red-400/20 bg-red-400/10 px-4 py-3 text-sm leading-6 text-red-300"
-            >
+            <p className="rounded-lg border border-red-400/20 bg-red-400/10 px-4 py-3 text-sm text-red-300">
               {error}
-            </div>
+            </p>
           )}
 
           <button
             type="submit"
-            disabled={!nickname.trim() || roomCode.length !== 6 || isJoining}
-            className="w-full rounded-xl bg-accent-secondary px-6 py-4 font-semibold text-background transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
+            disabled={isJoining || !nickname.trim() || roomCode.length !== 6}
+            className="w-full rounded-xl bg-[#9675A8] px-5 py-4 font-semibold text-white transition hover:bg-[#A587B7] active:translate-y-[2px] disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {isJoining ? "Joining..." : "Join room"}
+            {isJoining ? "Joining room..." : "Join room"}
           </button>
-        </form>
 
-        <p className="mt-6 text-center text-sm text-muted">
-          Your games. Your people. One place.
-        </p>
+          <Link
+            href="/"
+            className="block py-2 text-center text-sm text-[#B9B2BB] transition hover:text-[#F4EFE8]"
+          >
+            Back to home
+          </Link>
+        </form>
       </div>
     </main>
   );
@@ -209,8 +246,8 @@ export default function JoinRoomPage() {
   return (
     <Suspense
       fallback={
-        <main className="flex min-h-screen items-center justify-center bg-background text-foreground">
-          <p className="text-muted">Loading...</p>
+        <main className="min-h-screen bg-[#171719] px-5 py-8 text-[#F4EFE8]">
+          <p className="text-sm text-[#B9B2BB]">Loading...</p>
         </main>
       }
     >
